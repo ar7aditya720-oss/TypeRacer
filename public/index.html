@@ -1,0 +1,2684 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TYPE RACER — 3D Multiplayer Typing Racing Game</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Orbitron', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#070b14',
+              900: '#0b1021',
+              850: '#10172e',
+              800: '#16203c',
+            },
+            electric: {
+              blue: '#00f0ff',
+              purple: '#a855f7',
+              pink: '#ec4899',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter, Orbitron & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body {
+      background-color: #070b14;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1021;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #00f0ff;
+    }
+
+    /* Glowing Arcade Borders & Gradients */
+    .glass-card {
+      background: linear-gradient(145deg, rgba(16, 23, 46, 0.92), rgba(11, 16, 33, 0.96));
+      border: 1px solid rgba(0, 240, 255, 0.14);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(12px);
+    }
+
+    .glow-blue {
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.25);
+    }
+
+    .glow-purple {
+      box-shadow: 0 0 22px rgba(168, 85, 247, 0.28);
+    }
+
+    .nav-item.active {
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.18), rgba(168, 85, 247, 0.12));
+      border-left: 3px solid #00f0ff;
+      color: #ffffff;
+    }
+
+    /* Typing Caret Pulse */
+    @keyframes caretBlink {
+      0%, 100% { border-color: #00f0ff; }
+      50% { border-color: transparent; }
+    }
+    .typing-current {
+      border-bottom: 3px solid #00f0ff;
+      background-color: rgba(0, 240, 255, 0.15);
+      animation: caretBlink 0.9s infinite;
+    }
+
+    /* Shake animation on typo */
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .shake-error {
+      animation: shakeError 0.22s ease-in-out;
+    }
+
+    /* Countdown Pop */
+    @keyframes countdownPop {
+      0% { transform: scale(0.4); opacity: 0; }
+      60% { transform: scale(1.15); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .countdown-animate {
+      animation: countdownPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    canvas {
+      display: block;
+      outline: none;
+    }
+  </style>
+<style>
+  @media (max-width: 767px) {
+    input, select { font-size: 16px !important; }
+    #cam-bar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
+    #cam-bar button { flex: none; }
+    #race-text-display { font-size: 16px; min-height: 0; }
+    body.tr-typing header, body.tr-typing #lane-telemetry-bars, body.tr-typing #view-race > div:first-child { display: none !important; }
+    body.tr-typing #race-canvas-container { height: calc(var(--vvh, 100vh) * 0.34); min-height: 130px; }
+    body.tr-typing #typing-panel { padding: 10px; }
+    body.tr-typing #typing-panel > div:first-child { display: none; }
+    body.tr-typing #race-text-display { max-height: calc(var(--vvh, 100vh) * 0.26); overflow: hidden; padding: 10px; }
+    body.tr-typing #race-typing-input { padding: 10px 14px; }
+  }
+</style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row selection:bg-cyan-400 selection:text-slate-950">
+
+  <!-- Toast Notification Container (Replaces alert) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden flex items-center justify-between px-4 py-3 bg-navy-900/95 border-b border-slate-800 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-purple-600 flex items-center justify-center text-slate-950 font-display font-black text-lg shadow-lg">
+        TR
+      </div>
+      <span class="font-display font-extrabold text-lg tracking-wider bg-gradient-to-r from-cyan-300 to-purple-400 bg-clip-text text-transparent">
+        TYPE RACER
+      </span>
+    </div>
+    <button onclick="toggleMobileNav()" class="p-2.5 rounded-xl bg-slate-800/80 text-slate-200 hover:text-cyan-400">
+      <i class="fa-solid fa-bars text-lg"></i>
+    </button>
+  </header>
+
+  <!-- Left Navigation Sidebar -->
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 bg-navy-900/98 border-r border-slate-800/90 transform -translate-x-full lg:translate-x-0 lg:static lg:flex flex-col justify-between transition-transform duration-300 ease-in-out shrink-0">
+    <div>
+      <!-- Brand Logo -->
+      <div class="hidden lg:flex items-center gap-3 px-6 py-6 border-b border-slate-800/80">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-purple-600 flex items-center justify-center text-slate-950 font-display font-black text-xl shadow-lg shadow-cyan-500/25">
+          <i class="fa-solid fa-bolt"></i>
+        </div>
+        <div>
+          <h1 class="font-display font-black text-lg tracking-wider text-white">TYPE RACER</h1>
+          <p class="text-[11px] font-mono text-cyan-400 uppercase tracking-widest">3D Arcade Edition</p>
+        </div>
+      </div>
+
+      <!-- Mini Player Status -->
+      <div class="p-4 mx-3 my-4 rounded-2xl bg-navy-850/90 border border-slate-800/80 flex items-center gap-3">
+        <div class="relative">
+          <div class="w-11 h-11 rounded-xl bg-gradient-to-tr from-purple-600 to-cyan-400 flex items-center justify-center font-display font-bold text-slate-950 text-base">
+            NR
+          </div>
+          <span class="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-navy-900"></span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-bold text-white truncate" id="sidebar-username">NitroRacer_01</p>
+          <p class="text-xs text-cyan-400 font-mono truncate" id="sidebar-equipped-car">Formula Racer</p>
+        </div>
+      </div>
+
+      <!-- Nav Links -->
+      <nav class="px-3 space-y-1">
+        <button onclick="navigate('garage')" data-nav="garage" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-car-side w-5 text-center"></i>
+          <span>3D Garage</span>
+          <span class="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">LIVE 3D</span>
+        </button>
+        <button onclick="navigate('race')" data-nav="race" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-flag-checkered w-5 text-center"></i>
+          <span>Live 3D Race</span>
+          <span class="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">PLAY</span>
+        </button>
+        <button onclick="navigate('home')" data-nav="home" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-house w-5 text-center"></i>
+          <span>Dashboard</span>
+        </button>
+        <button onclick="navigate('rooms')" data-nav="rooms" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-users-rectangle w-5 text-center"></i>
+          <span>Rooms & Lobby</span>
+          <span class="ml-auto text-xs font-mono text-purple-400" id="nav-room-count">4</span>
+        </button>
+        <button onclick="navigate('leaderboard')" data-nav="leaderboard" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-trophy w-5 text-center"></i>
+          <span>Leaderboard</span>
+        </button>
+        <button onclick="navigate('friends')" data-nav="friends" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-user-group w-5 text-center"></i>
+          <span>Friends</span>
+          <span class="ml-auto text-xs font-mono text-emerald-400">3 Online</span>
+        </button>
+        <button onclick="navigate('profile')" data-nav="profile" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
+          <i class="fa-solid fa-id-card w-5 text-center"></i>
+          <span>Profile & Settings</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Sound & Server Badge -->
+    <div class="p-4 border-t border-slate-800/80 space-y-3">
+      <button onclick="toggleSound()" id="sound-toggle-btn" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 text-xs font-medium text-slate-300 transition">
+        <span><i class="fa-solid fa-volume-high text-cyan-400 mr-2"></i>Synth Audio SFX</span>
+        <span id="sound-status" class="font-mono text-emerald-400 font-bold">ON</span>
+      </button>
+      <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 px-1">
+        <span><span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5"></span>WS: Connected</span>
+        <span>5-Lane Sync</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
+
+    <!-- ==================== VIEW 1: 3D CAR GARAGE & LIVE CODE PREVIEW ==================== -->
+    <section id="view-garage" class="view-section space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono text-xs font-bold">3D GARAGE</span>
+            <span class="text-xs text-slate-400 font-mono">Interactive 360° viewport</span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white mt-1">3D Vehicle Garage</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="setGarageCameraPreset('hero')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+            <i class="fa-solid fa-camera mr-1 text-cyan-400"></i>3/4 Hero
+          </button>
+          <button onclick="setGarageCameraPreset('front')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+            Front Aero
+          </button>
+          <button onclick="setGarageCameraPreset('top')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+            Top Down
+          </button>
+          <button onclick="toggleGarageSpin()" id="garage-spin-btn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-cyan-300 border border-cyan-500/40 transition">
+            <i class="fa-solid fa-rotate mr-1.5"></i>Turntable: ON
+          </button>
+        </div>
+      </div>
+
+      <!-- Vehicle Selector Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- 1. Sport Coupe -->
+        <button onclick="selectGarageCar('sport')" id="car-card-sport" class="car-select-card glass-card rounded-2xl p-4 text-left transition-all border border-slate-800">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">LOW-POLY SUPERCAR</span>
+            <span class="text-xs font-mono text-slate-400">10-Spoke Bronze</span>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white">Sport Coupe</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Crimson low-poly supercar with glowing swept LEDs, hood vents, side intakes & ducktail.</p>
+          <div class="mt-3 grid grid-cols-3 gap-2 text-[11px] font-mono">
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">ACCEL</span>
+              <span class="text-amber-400 font-bold">9.6/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">AERO</span>
+              <span class="text-cyan-400 font-bold">9.4/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">GRIP</span>
+              <span class="text-purple-400 font-bold">9.3/10</span>
+            </div>
+          </div>
+        </button>
+
+        <!-- 2. Rally Hatch -->
+        <button onclick="selectGarageCar('rally')" id="car-card-rally" class="car-select-card glass-card rounded-2xl p-4 text-left transition-all border border-slate-800">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">WRC RALLY</span>
+            <span class="text-xs font-mono text-slate-400">Gold 8-Spoke</span>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white">Rally Hatch</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Electric blue WRC rally racer with yellow swoosh livery, #1 door plates, hood & roof scoops.</p>
+          <div class="mt-3 grid grid-cols-3 gap-2 text-[11px] font-mono">
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">ACCEL</span>
+              <span class="text-amber-400 font-bold">9.5/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">AERO</span>
+              <span class="text-cyan-400 font-bold">8.9/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">GRIP</span>
+              <span class="text-purple-400 font-bold">9.9/10</span>
+            </div>
+          </div>
+        </button>
+
+        <!-- 3. Formula Racer -->
+        <button onclick="selectGarageCar('formula')" id="car-card-formula" class="car-select-card glass-card rounded-2xl p-4 text-left transition-all border-2 border-cyan-400">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">OPEN-WHEEL F1</span>
+            <span class="text-xs font-mono text-slate-400">Halo + DRS Aero</span>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white">Formula Racer</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Yellow & carbon-black open-wheel F1 car with halo bar, driver helmet, shark fin & DRS wing.</p>
+          <div class="mt-3 grid grid-cols-3 gap-2 text-[11px] font-mono">
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">ACCEL</span>
+              <span class="text-amber-400 font-bold">9.9/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">AERO</span>
+              <span class="text-cyan-400 font-bold">10/10</span>
+            </div>
+            <div class="bg-slate-900/80 p-1.5 rounded-lg text-center">
+              <span class="text-slate-500 block">GRIP</span>
+              <span class="text-purple-400 font-bold">9.7/10</span>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Main 3D Viewport + Tabbed Live Code & Part Inspector Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 3D Canvas Container -->
+        <div class="lg:col-span-12 glass-card rounded-3xl overflow-hidden relative border border-cyan-500/30 flex flex-col">
+          <div id="garage-canvas-container" class="w-full h-[380px] sm:h-[470px] relative cursor-grab active:cursor-grabbing">
+            <!-- Three.js Canvas injected here -->
+          </div>
+
+          <!-- Overlay Controls Bar -->
+          <div class="p-4 bg-navy-950/90 border-t border-slate-800/90 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <!-- Paint Customizer -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-semibold text-slate-400"><i class="fa-solid fa-palette text-cyan-400 mr-1.5"></i>Paint:</span>
+                <button onclick="setCarPaintColor('default')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-mono text-slate-200 border border-slate-600">Factory</button>
+                <button onclick="setCarPaintColor('#dc2626')" class="w-6 h-6 rounded-full bg-[#dc2626] border-2 border-white/40 hover:scale-110 transition" title="Supercar Red"></button>
+                <button onclick="setCarPaintColor('#1d4ed8')" class="w-6 h-6 rounded-full bg-[#1d4ed8] border-2 border-white/40 hover:scale-110 transition" title="WRC Blue"></button>
+                <button onclick="setCarPaintColor('#facc15')" class="w-6 h-6 rounded-full bg-[#facc15] border-2 border-white/40 hover:scale-110 transition" title="Formula Yellow"></button>
+                <button onclick="setCarPaintColor('#a855f7')" class="w-6 h-6 rounded-full bg-[#a855f7] border-2 border-white/40 hover:scale-110 transition" title="Neon Purple"></button>
+                <button onclick="setCarPaintColor('#10b981')" class="w-6 h-6 rounded-full bg-[#10b981] border-2 border-white/40 hover:scale-110 transition" title="Emerald Track"></button>
+              </div>
+
+              <!-- Wheel Spin Speed Slider -->
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono text-slate-400"><i class="fa-solid fa-dharmachakra text-amber-400 mr-1"></i>Wheel RPM:</span>
+                <input type="range" id="wheel-spin-slider" min="0" max="15" step="0.5" value="4.5" oninput="updateWheelSpinSpeed(this.value)" class="w-24 accent-cyan-400 cursor-pointer" />
+                <span id="wheel-spin-val" class="text-xs font-mono text-cyan-300 w-9">4.5x</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+              <button onclick="toggleWireframeMode()" id="wireframe-btn" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 border border-slate-700 transition">
+                <i class="fa-solid fa-border-all mr-1.5 text-purple-400"></i>Wireframe: OFF
+              </button>
+
+              <div class="flex items-center gap-2">
+                <button onclick="equipCurrentGarageCar()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-display font-bold text-xs transition">
+                  <i class="fa-solid fa-check mr-1.5"></i>EQUIP CAR
+                </button>
+                <button onclick="equipCurrentGarageCar(); quickPlayRace('multiplayer');" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-display font-bold text-xs shadow-lg shadow-cyan-500/25 transition">
+                  <i class="fa-solid fa-flag-checkered mr-1.5"></i>RACE THIS CAR
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Top-left HUD tag inside canvas -->
+          <div class="absolute top-4 left-4 pointer-events-none bg-navy-950/80 backdrop-blur-md border border-slate-700/70 px-3 py-1.5 rounded-xl text-[11px] font-mono text-slate-300">
+            <i class="fa-solid fa-hand-pointer text-cyan-400 mr-1.5"></i>Drag to rotate, scroll or pinch to zoom
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: MAIN DASHBOARD ==================== -->
+    <section id="view-home" class="view-section hidden space-y-6">
+      <!-- Welcome Hero Banner -->
+      <div class="glass-card rounded-3xl p-6 sm:p-8 relative overflow-hidden">
+        <div class="absolute -right-16 -top-16 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none"></div>
+        <div class="absolute right-20 -bottom-20 w-72 h-72 rounded-full bg-purple-600/15 blur-3xl pointer-events-none"></div>
+
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+          <div class="space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-mono">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 animate-ping"></span>
+              SEASON 04 • NEON CIRCUIT LIVE
+            </div>
+            <h2 class="text-2xl sm:text-4xl font-display font-black text-white">
+              Welcome back, <span class="bg-gradient-to-r from-cyan-400 to-purple-400 bg-clip-text text-transparent" id="dash-username">NitroRacer_01</span>!
+            </h2>
+            <p class="text-slate-400 text-sm sm:text-base max-w-xl">
+              Your fingers are the throttle. Out-type up to 4 rivals simultaneously across 5 glowing 3D lanes.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-3 bg-navy-950/80 border border-slate-800 p-4 rounded-2xl">
+            <div class="text-right">
+              <span class="text-[11px] font-mono uppercase text-slate-400 block">Equipped Vehicle</span>
+              <span class="font-display font-bold text-amber-400 text-base" id="dash-equipped-car">Formula Racer</span>
+            </div>
+            <button onclick="navigate('garage')" class="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition">
+              Change Car
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Telemetry Stat Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+          <div class="bg-navy-950/75 border border-slate-800/90 rounded-2xl p-4">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+              <span>Total Races Played</span>
+              <i class="fa-solid fa-road text-cyan-400"></i>
+            </div>
+            <p class="text-2xl sm:text-3xl font-display font-extrabold text-white" id="stat-races">148</p>
+            <span class="text-[11px] text-emerald-400 font-mono">+6 today</span>
+          </div>
+
+          <div class="bg-navy-950/75 border border-slate-800/90 rounded-2xl p-4">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+              <span>Total Victories</span>
+              <i class="fa-solid fa-crown text-amber-400"></i>
+            </div>
+            <p class="text-2xl sm:text-3xl font-display font-extrabold text-white" id="stat-wins">64</p>
+            <span class="text-[11px] text-amber-300 font-mono">43.2% Win Rate</span>
+          </div>
+
+          <div class="bg-navy-950/75 border border-slate-800/90 rounded-2xl p-4">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+              <span>Average Speed</span>
+              <i class="fa-solid fa-gauge-high text-purple-400"></i>
+            </div>
+            <p class="text-2xl sm:text-3xl font-display font-extrabold text-cyan-300"><span id="stat-avg-wpm">94</span> <span class="text-sm font-mono text-slate-400">WPM</span></p>
+            <span class="text-[11px] text-slate-400 font-mono">97.4% Avg Accuracy</span>
+          </div>
+
+          <div class="bg-navy-950/75 border border-slate-800/90 rounded-2xl p-4">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-medium mb-1">
+              <span>Personal Best</span>
+              <i class="fa-solid fa-fire text-rose-400"></i>
+            </div>
+            <p class="text-2xl sm:text-3xl font-display font-extrabold text-purple-300"><span id="stat-best-wpm">128</span> <span class="text-sm font-mono text-slate-400">WPM</span></p>
+            <span class="text-[11px] text-rose-300 font-mono">Top 2% Global</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Main Action Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <button onclick="quickPlayRace('multiplayer')" class="group glass-card hover:border-cyan-400/60 rounded-2xl p-5 text-left transition-all hover:-translate-y-1 glow-blue">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-slate-950 text-xl mb-4 group-hover:scale-110 transition">
+            <i class="fa-solid fa-play"></i>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white group-hover:text-cyan-300 transition">Play Now</h3>
+          <p class="text-xs text-slate-400 mt-1">Instant 5-lane 3D match against live & AI racers.</p>
+        </button>
+
+        <button onclick="navigate('rooms'); openCreateRoomModal();" class="group glass-card hover:border-purple-400/60 rounded-2xl p-5 text-left transition-all hover:-translate-y-1 glow-purple">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center text-white text-xl mb-4 group-hover:scale-110 transition">
+            <i class="fa-solid fa-plus"></i>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white group-hover:text-purple-300 transition">Create Room</h3>
+          <p class="text-xs text-slate-400 mt-1">Host a private or public lobby with custom rules & code.</p>
+        </button>
+
+        <button onclick="navigate('rooms'); document.getElementById('join-code-input').focus();" class="group glass-card hover:border-amber-400/60 rounded-2xl p-5 text-left transition-all hover:-translate-y-1">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 text-xl mb-4 group-hover:scale-110 transition">
+            <i class="fa-solid fa-ticket"></i>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white group-hover:text-amber-300 transition">Join Room</h3>
+          <p class="text-xs text-slate-400 mt-1">Enter a room code like <span class="font-mono text-amber-300">TR-82941</span> to join friends.</p>
+        </button>
+
+        <button onclick="quickPlayRace('practice')" class="group glass-card hover:border-emerald-400/60 rounded-2xl p-5 text-left transition-all hover:-translate-y-1">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 text-xl mb-4 group-hover:scale-110 transition">
+            <i class="fa-solid fa-stopwatch"></i>
+          </div>
+          <h3 class="font-display font-bold text-lg text-white group-hover:text-emerald-300 transition">Practice Solo</h3>
+          <p class="text-xs text-slate-400 mt-1">Warm up your WPM and accuracy on the 3D test track.</p>
+        </button>
+      </div>
+
+      <!-- Active Rooms & Recent Race History Grid -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- Player's Active Rooms -->
+        <div class="xl:col-span-7 glass-card rounded-3xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-display font-bold text-lg text-white">Your Active & Open Rooms</h3>
+              <p class="text-xs text-slate-400">Jump back into a lobby or leave open rooms</p>
+            </div>
+            <button onclick="navigate('rooms')" class="text-xs font-semibold text-cyan-400 hover:underline">
+              View All Rooms <i class="fa-solid fa-arrow-right ml-1"></i>
+            </button>
+          </div>
+          <div id="dashboard-rooms-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Recent Race History -->
+        <div class="xl:col-span-5 glass-card rounded-3xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-display font-bold text-lg text-white">Recent Race History</h3>
+              <p class="text-xs text-slate-400">Latest telemetry logs</p>
+            </div>
+            <span class="text-xs font-mono text-slate-400">Last 5 Races</span>
+          </div>
+          <div id="recent-history-list" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MAIN 3D RACING SCREEN ==================== -->
+    <section id="view-race" class="view-section hidden space-y-4">
+      <!-- Top Race Info Bar -->
+      <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded-xl bg-cyan-500/15 border border-cyan-500/30 font-mono text-xs font-bold text-cyan-300" id="race-room-badge">
+            ROOM: TR-82941
+          </span>
+          <span class="text-xs font-semibold text-slate-400" id="race-mode-label">5-Player Multiplayer Race</span>
+        </div>
+
+        <!-- Live Telemetry Pills -->
+        <div class="flex items-center gap-3 sm:gap-6">
+          <div class="text-center">
+            <span class="text-[10px] font-mono text-slate-400 uppercase block">Position</span>
+            <span class="font-display font-black text-lg sm:text-xl text-amber-400" id="live-position">1st / 5</span>
+          </div>
+          <div class="h-8 w-px bg-slate-800"></div>
+          <div class="text-center">
+            <span class="text-[10px] font-mono text-slate-400 uppercase block">Speed</span>
+            <span class="font-display font-black text-lg sm:text-xl text-cyan-300"><span id="live-wpm">0</span> <span class="text-xs font-mono">WPM</span></span>
+          </div>
+          <div class="h-8 w-px bg-slate-800"></div>
+          <div class="text-center">
+            <span class="text-[10px] font-mono text-slate-400 uppercase block">Accuracy</span>
+            <span class="font-display font-black text-lg sm:text-xl text-emerald-400" id="live-accuracy">100%</span>
+          </div>
+          <div class="h-8 w-px bg-slate-800"></div>
+          <div class="text-center">
+            <span class="text-[10px] font-mono text-slate-400 uppercase block">Progress</span>
+            <span class="font-display font-black text-lg sm:text-xl text-purple-300" id="live-progress">0%</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="restartRaceSession()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">
+            <i class="fa-solid fa-rotate-right mr-1.5 text-cyan-400"></i>Restart
+          </button>
+          <button onclick="navigate('garage')" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-xs font-semibold text-rose-300 border border-rose-500/30 transition">
+            Exit
+          </button>
+        </div>
+      </div>
+
+      <!-- 5-Lane Live Progress Strip -->
+      <div id="lane-telemetry-bars" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+
+      <!-- Middle Section: 3D Five-Lane Racing Track -->
+      <div class="glass-card rounded-3xl overflow-hidden relative border border-cyan-500/30">
+        <div id="race-canvas-container" class="w-full h-[270px] sm:h-[340px] lg:h-[370px] relative">
+          <!-- Three.js Race Track Injected Here -->
+        </div>
+
+        <!-- Countdown Overlay -->
+        <div id="race-countdown-overlay" class="hidden absolute inset-0 bg-navy-950/75 backdrop-blur-xs flex flex-col items-center justify-center z-20">
+          <p class="text-xs font-mono tracking-widest text-cyan-300 uppercase mb-2">Engines Ready — Prepare to Type</p>
+          <div id="race-countdown-number" class="font-display font-black text-7xl sm:text-8xl text-white drop-shadow-[0_0_25px_rgba(0,240,255,0.8)]">
+            3
+          </div>
+        </div>
+
+        <div id="cam-bar" class="absolute top-2 left-2 right-2 z-10 flex gap-1.5 justify-end flex-wrap">
+          <button data-cam="chase" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('chase')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-cyan-500 text-slate-950 border-cyan-500">Chase</button>
+          <button data-cam="aerial" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('aerial')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-navy-950/85 text-slate-300 border-slate-700">Broadcast</button>
+          <button data-cam="driver" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('driver')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-navy-950/85 text-slate-300 border-slate-700">Driver</button>
+          <button data-cam="side" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('side')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-navy-950/85 text-slate-300 border-slate-700">Side</button>
+          <button data-cam="top" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('top')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-navy-950/85 text-slate-300 border-slate-700">Top</button>
+          <button data-cam="front" onpointerdown="event.preventDefault()" onclick="setRaceCameraMode('front')" class="px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border bg-navy-950/85 text-slate-300 border-slate-700">Front</button>
+        </div>
+      </div>
+
+      <!-- Bottom Section: Typing Interface -->
+      <div id="typing-panel" class="glass-card rounded-3xl p-5 sm:p-6 space-y-4 border border-purple-500/30">
+        <div class="flex items-center justify-between text-xs text-slate-400">
+          <span><i class="fa-solid fa-keyboard text-cyan-400 mr-1.5"></i>Type the text below accurately to accelerate your vehicle</span>
+          <span class="font-mono text-amber-300" id="typo-warning">No typos — smooth boost!</span>
+        </div>
+
+        <!-- Target Sentence Display -->
+        <div id="race-text-display" onclick="document.getElementById('race-typing-input').focus()" class="p-4 sm:p-5 rounded-2xl bg-navy-950/95 border border-slate-800 font-mono text-base sm:text-xl leading-relaxed tracking-wide select-none cursor-text min-h-[96px]"></div>
+
+        <!-- Typing Input Field -->
+        <div class="relative">
+          <input
+            type="text"
+            id="race-typing-input"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="Wait for countdown, then start typing here..."
+            class="w-full px-5 py-4 rounded-2xl bg-navy-900 border-2 border-cyan-500/50 focus:border-cyan-400 focus:outline-none font-mono text-base sm:text-lg text-white placeholder-slate-500 shadow-inner"
+          />
+          <div class="hidden sm:flex items-center gap-2 absolute right-4 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
+            <span class="px-2 py-1 rounded bg-slate-800 border border-slate-700">SPACE</span>
+            <span>to advance words</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: MULTIPLAYER ROOMS & LOBBY ==================== -->
+    <section id="view-rooms" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Multiplayer Rooms & Lobby</h2>
+          <p class="text-sm text-slate-400">Create a private room, join via code, or ready up in the 5-slot lobby</p>
+        </div>
+        <button onclick="openCreateRoomModal()" class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-display font-bold text-sm shadow-lg hover:opacity-95 transition">
+          <i class="fa-solid fa-plus mr-2"></i>Create New Room
+        </button>
+      </div>
+
+      <!-- Join via Room Code Card -->
+      <div class="glass-card rounded-3xl p-5 sm:p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 class="font-display font-bold text-base text-white">Join by Room Code</h3>
+            <p class="text-xs text-slate-400">Enter a 5-digit invitation code (try <span class="font-mono text-cyan-300">TR-40192</span> or <span class="font-mono text-rose-300">TR-77510</span> to test full/started validation)</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
+            <input type="text" id="join-code-input" placeholder="e.g. TR-40192" maxlength="8" class="px-4 py-3 rounded-xl bg-navy-950 border border-slate-700 focus:border-cyan-400 focus:outline-none font-mono text-sm uppercase text-white sm:w-48" />
+            <button onclick="joinRoomByCode()" class="px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-display font-bold text-xs transition">
+              Join Room
+            </button>
+          </div>
+        </div>
+        <p id="join-error-msg" class="hidden mt-3 text-xs font-mono text-rose-400 bg-rose-500/10 border border-rose-500/30 px-3.5 py-2 rounded-xl"></p>
+      </div>
+
+      <!-- Active 5-Slot Multiplayer Lobby -->
+      <div id="active-lobby-panel" class="glass-card rounded-3xl p-6 border border-cyan-500/30 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-mono font-bold">ACTIVE LOBBY</span>
+              <span class="text-xs font-mono text-slate-400" id="lobby-settings-badge">Medium • Public • 5 Lanes</span>
+            </div>
+            <h3 class="font-display font-extrabold text-xl text-white mt-1" id="lobby-room-name">Midnight Neon Grand Prix</h3>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="flex items-center gap-2 bg-navy-950 border border-slate-700 px-3.5 py-2 rounded-xl">
+              <span class="text-xs text-slate-400">Code:</span>
+              <span class="font-mono font-bold text-cyan-300 text-sm" id="lobby-room-code">TR-82941</span>
+              <button onclick="copyRoomCode()" class="text-slate-400 hover:text-white ml-1" title="Copy Room Code">
+                <i class="fa-regular fa-copy"></i>
+              </button>
+            </div>
+            <button onclick="inviteFriendToLobby()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-purple-300 border border-purple-500/30 transition">
+              <i class="fa-solid fa-user-plus mr-1.5"></i>Invite Bot/Friend
+            </button>
+            <button onclick="toggleLobbyReady()" id="lobby-ready-btn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-xs transition">
+              Ready
+            </button>
+            <button onclick="startLobbyRace()" id="lobby-start-btn" class="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-display font-bold text-xs shadow-lg transition">
+              <i class="fa-solid fa-flag-checkered mr-1.5"></i>Start Race
+            </button>
+          </div>
+        </div>
+
+        <!-- 5 Player Slots -->
+        <div id="lobby-slots-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"></div>
+      </div>
+
+      <!-- Public Rooms Directory -->
+      <div class="glass-card rounded-3xl p-6 space-y-4">
+        <h3 class="font-display font-bold text-lg text-white">Available Public Rooms</h3>
+        <div id="public-rooms-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: LEADERBOARD ==================== -->
+    <section id="view-leaderboard" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Global Leaderboard</h2>
+          <p class="text-sm text-slate-400">Top ranked typists across the Type Racer 3D circuit</p>
+        </div>
+        <div class="flex flex-wrap gap-2" id="leaderboard-tabs">
+          <button onclick="setLeaderboardTab('wpm')" data-lbtab="wpm" class="lb-tab px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Highest WPM</button>
+          <button onclick="setLeaderboardTab('wins')" data-lbtab="wins" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Most Victories</button>
+          <button onclick="setLeaderboardTab('acc')" data-lbtab="acc" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Best Accuracy</button>
+          <button onclick="setLeaderboardTab('races')" data-lbtab="races" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Races Completed</button>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-3xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-[11px] font-mono uppercase text-slate-400 bg-navy-950/60">
+                <th class="py-4 px-5">Rank</th>
+                <th class="py-4 px-5">Racer</th>
+                <th class="py-4 px-5">Preferred Car</th>
+                <th class="py-4 px-5">Peak WPM</th>
+                <th class="py-4 px-5">Victories</th>
+                <th class="py-4 px-5">Accuracy</th>
+                <th class="py-4 px-5">Races</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-tbody" class="divide-y divide-slate-800/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 6: FRIENDS ==================== -->
+    <section id="view-friends" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Friends & Pit Crew</h2>
+        <p class="text-sm text-slate-400">Invite friends directly into your active multiplayer room</p>
+      </div>
+      <div id="friends-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== VIEW 7: PROFILE & SETTINGS ==================== -->
+    <section id="view-profile" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Driver Profile & Settings</h2>
+        <p class="text-sm text-slate-400">Customize your callsign and gameplay preferences</p>
+      </div>
+
+      <div class="glass-card rounded-3xl p-6 max-w-2xl space-y-5">
+        <div>
+          <label class="block text-xs font-mono uppercase text-slate-400 mb-2">Driver Username</label>
+          <div class="flex gap-3">
+            <input type="text" id="settings-username-input" value="NitroRacer_01" maxlength="18" class="flex-1 px-4 py-3 rounded-xl bg-navy-950 border border-slate-700 text-white font-semibold focus:border-cyan-400 focus:outline-none" />
+            <button onclick="saveProfileSettings()" class="px-5 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-display font-bold text-xs">
+              Save Profile
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-sm font-bold text-white">Arcade Sound Effects (WebAudio Synth)</p>
+            <p class="text-xs text-slate-400">Countdown tones, keystroke ticks, and victory fanfare</p>
+          </div>
+          <button onclick="toggleSound()" class="px-4 py-2 rounded-xl bg-slate-800 text-cyan-300 font-mono text-xs font-bold border border-slate-700">
+            Toggle Audio
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: CREATE ROOM ==================== -->
+  <div id="create-room-modal" class="hidden fixed inset-0 z-50 bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl max-w-lg w-full p-6 sm:p-7 border border-purple-500/40 space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-extrabold text-xl text-white">Create Multiplayer Room</h3>
+        <button onclick="closeCreateRoomModal()" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-mono text-slate-400 mb-1.5">Room Name</label>
+          <input type="text" id="new-room-name" value="Hyperdrive Showdown" class="w-full px-4 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm focus:border-cyan-400 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1.5">Typing Difficulty</label>
+            <select id="new-room-diff" class="w-full px-3.5 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm focus:border-cyan-400 focus:outline-none">
+              <option value="Easy">Easy (Short & Smooth)</option>
+              <option value="Medium" selected>Medium (Standard)</option>
+              <option value="Hard">Hard (Pro Punctuation)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1.5">Visibility</label>
+            <select id="new-room-privacy" class="w-full px-3.5 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm focus:border-cyan-400 focus:outline-none">
+              <option value="Public">Public Room</option>
+              <option value="Private">Private (Code Only)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1.5">Max Players</label>
+            <input type="text" value="5 Players (5 Lanes)" disabled class="w-full px-3.5 py-2.5 rounded-xl bg-navy-900 border border-slate-800 text-slate-400 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-400 mb-1.5">Language</label>
+            <select id="new-room-lang" class="w-full px-3.5 py-2.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-sm">
+              <option>English (US)</option>
+              <option>English (UK)</option>
+              <option>Code Syntax</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button onclick="closeCreateRoomModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Cancel</button>
+        <button onclick="confirmCreateRoom()" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-600 text-slate-950 font-display font-bold text-xs shadow-lg">
+          Generate Code & Open Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: RACE RESULTS PODIUM ==================== -->
+  <div id="race-results-modal" class="hidden fixed inset-0 z-50 bg-navy-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl max-w-2xl w-full p-6 sm:p-8 border-2 border-amber-400/50 space-y-6 relative overflow-hidden">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-mono font-bold">
+          <i class="fa-solid fa-trophy"></i> RACE COMPLETE
+        </div>
+        <h3 class="font-display font-black text-2xl sm:text-3xl text-white" id="results-winner-headline">1st Place — NitroRacer_01 Wins!</h3>
+        <p class="text-xs text-slate-400" id="results-pb-badge">New Personal Best Telemetry Recorded</p>
+      </div>
+
+      <!-- Standings Table -->
+      <div id="results-standings-list" class="space-y-2.5"></div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <button onclick="closeResultsModal(); restartRaceSession();" class="px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 font-display font-bold text-xs shadow-lg">
+          <i class="fa-solid fa-rotate-right mr-1.5"></i>Play Again
+        </button>
+        <button onclick="closeResultsModal(); navigate('rooms');" class="px-5 py-3 rounded-xl bg-purple-600/30 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 font-display font-bold text-xs">
+          Return to Lobby
+        </button>
+        <button onclick="closeResultsModal(); navigate('garage');" class="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-display font-bold text-xs">
+          Back to 3D Garage
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PROCEDURAL 3D VEHICLE BUILDERS (SPORT COUPE, RALLY HATCH, FORMULA RACER)
+    // =========================================================================
+    function createDetailedWheel({ radius = 0.36, width = 0.24, rimColor = 0xd4af37, spokes = 8 }) {
+      const wheelGroup = new THREE.Group();
+
+      // Rubber Tire
+      const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 24);
+      tireGeo.rotateZ(Math.PI / 2);
+      const tireMat = new THREE.MeshStandardMaterial({
+        color: 0x181a1f,
+        roughness: 0.85,
+        metalness: 0.1
+      });
+      const tire = new THREE.Mesh(tireGeo, tireMat);
+      tire.castShadow = true;
+      wheelGroup.add(tire);
+
+      // Metallic Rim Barrel
+      const rimGeo = new THREE.CylinderGeometry(radius * 0.68, radius * 0.68, width + 0.012, 20);
+      rimGeo.rotateZ(Math.PI / 2);
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: rimColor,
+        roughness: 0.28,
+        metalness: 0.82
+      });
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      wheelGroup.add(rim);
+
+      // Multi-Spoke Pattern
+      const spokeGeo = new THREE.BoxGeometry(width + 0.022, radius * 1.26, 0.036);
+      for (let i = 0; i < spokes / 2; i++) {
+        const spoke = new THREE.Mesh(spokeGeo, rimMat);
+        spoke.rotation.x = (i * Math.PI) / (spokes / 2);
+        wheelGroup.add(spoke);
+      }
+
+      return wheelGroup;
+    }
+
+    function createSportCoupe(bodyColor = 0xdc2626) {
+      const car = new THREE.Group();
+      car.name = 'SportCoupe';
+      car.userData.wheels = [];
+      car.userData.paintableMeshes = [];
+
+      const paintMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        roughness: 0.25,
+        metalness: 0.65,
+        flatShading: true
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.1,
+        metalness: 0.9
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.7
+      });
+      const headlightMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe0f2fe,
+        emissiveIntensity: 2.2
+      });
+      const taillightMat = new THREE.MeshStandardMaterial({
+        color: 0xff1e1e,
+        emissive: 0xff0000,
+        emissiveIntensity: 1.8
+      });
+
+      const addPaintPart = (mesh) => {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        car.add(mesh);
+        car.userData.paintableMeshes.push(mesh);
+      };
+
+      // Main Lower Chassis
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.52, 3.9), paintMat);
+      chassis.position.set(0, 0.48, 0);
+      addPaintPart(chassis);
+
+      // Sloped Aerodynamic Nose / Hood
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.28, 1.35), paintMat);
+      hood.position.set(0, 0.64, 1.22);
+      hood.rotation.x = 0.12;
+      addPaintPart(hood);
+
+      // Dual Hood Air Vents
+      [-0.38, 0.38].forEach((x) => {
+        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.22), trimMat);
+        vent.position.set(x, 0.79, 1.15);
+        vent.rotation.x = 0.12;
+        car.add(vent);
+      });
+
+      // Teardrop Cabin & Painted Roof Cap
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.52, 1.85), glassMat);
+      cabin.position.set(0, 0.94, -0.15);
+      cabin.castShadow = true;
+      car.add(cabin);
+
+      const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.1, 1.15), paintMat);
+      roofCap.position.set(0, 1.21, -0.2);
+      addPaintPart(roofCap);
+
+      // Rear Deck & Integrated Ducktail Spoiler
+      const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.32, 1.05), paintMat);
+      rearDeck.position.set(0, 0.76, -1.4);
+      addPaintPart(rearDeck);
+
+      const ducktail = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.14, 0.25), paintMat);
+      ducktail.position.set(0, 0.94, -1.85);
+      ducktail.rotation.x = -0.25;
+      addPaintPart(ducktail);
+
+      // Side Sculpted Air Intakes
+      [-0.95, 0.95].forEach((x) => {
+        const sideScoop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.95), trimMat);
+        sideScoop.position.set(x, 0.52, -0.35);
+        sideScoop.rotation.z = x > 0 ? -0.15 : 0.15;
+        car.add(sideScoop);
+      });
+
+      // Front Grille, Swept LED Headlights & Taillights
+      const centerGrille = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.08), trimMat);
+      centerGrille.position.set(0, 0.38, 1.94);
+      car.add(centerGrille);
+
+      [-0.68, 0.68].forEach((x) => {
+        const cornerIntake = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.08), trimMat);
+        cornerIntake.position.set(x, 0.38, 1.93);
+        car.add(cornerIntake);
+
+        const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.14), headlightMat);
+        headlight.position.set(x, 0.64, 1.88);
+        headlight.rotation.y = x > 0 ? 0.25 : -0.25;
+        car.add(headlight);
+
+        const taillight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.1), taillightMat);
+        taillight.position.set(x, 0.78, -1.94);
+        car.add(taillight);
+      });
+
+      // 4 10-Spoke Bronze Alloy Wheels
+      [
+        [-0.92, 0.36, 1.25],
+        [0.92, 0.36, 1.25],
+        [-0.92, 0.36, -1.25],
+        [0.92, 0.36, -1.25]
+      ].forEach(([x, y, z]) => {
+        const wheel = createDetailedWheel({ radius: 0.36, width: 0.24, rimColor: 0xb89778, spokes: 10 });
+        wheel.position.set(x, y, z);
+        car.add(wheel);
+        car.userData.wheels.push(wheel);
+      });
+
+      return car;
+    }
+
+    function createRallyHatch(bodyColor = 0x1d4ed8) {
+      const car = new THREE.Group();
+      car.name = 'RallyHatch';
+      car.userData.wheels = [];
+      car.userData.paintableMeshes = [];
+
+      const paintMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        roughness: 0.35,
+        metalness: 0.4,
+        flatShading: true
+      });
+      const decalYellowMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        roughness: 0.35,
+        metalness: 0.2
+      });
+      const windowMat = new THREE.MeshStandardMaterial({
+        color: 0x090d16,
+        roughness: 0.15,
+        metalness: 0.85
+      });
+      const meshGrilleMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.8
+      });
+      const headlightMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        emissive: 0xbae6fd,
+        emissiveIntensity: 1.5
+      });
+
+      const addPaintPart = (mesh) => {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        car.add(mesh);
+        car.userData.paintableMeshes.push(mesh);
+      };
+
+      // Main Rally Body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.68, 3.85), paintMat);
+      body.position.set(0, 0.56, 0);
+      addPaintPart(body);
+
+      // WRC Hood Scoop & Yellow Hood Swoosh Decal
+      const hoodScoop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 0.45), meshGrilleMat);
+      hoodScoop.position.set(0, 0.93, 1.05);
+      car.add(hoodScoop);
+
+      const hoodDecal = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.02, 0.65), decalYellowMat);
+      hoodDecal.position.set(0, 0.91, 1.45);
+      car.add(hoodDecal);
+
+      // Rally Cabin, Roof Panel & Roof Scoop
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.64, 1.85), windowMat);
+      cabin.position.set(0, 1.18, -0.15);
+      cabin.castShadow = true;
+      car.add(cabin);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 1.35), paintMat);
+      roof.position.set(0, 1.52, -0.2);
+      addPaintPart(roof);
+
+      const roofScoop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.09, 0.28), meshGrilleMat);
+      roofScoop.position.set(0, 1.58, 0.15);
+      car.add(roofScoop);
+
+      // Side Yellow Liveries, White #1 Door Plates & Mirrors
+      [-0.97, 0.97].forEach((x) => {
+        const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 2.2), decalYellowMat);
+        sideStripe.position.set(x, 0.62, -0.55);
+        sideStripe.rotation.x = 0.08;
+        car.add(sideStripe);
+
+        const numberPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, 0.42, 0.52),
+          new THREE.MeshStandardMaterial({ color: 0xffffff })
+        );
+        numberPlate.position.set(x, 0.64, 0.18);
+        car.add(numberPlate);
+
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.12), meshGrilleMat);
+        mirror.position.set(x * 0.92, 0.98, 0.62);
+        car.add(mirror);
+      });
+
+      // High-Downforce WRC Rear Wing + Struts
+      const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.08, 0.28), paintMat);
+      wingBlade.position.set(0, 1.38, -1.72);
+      addPaintPart(wingBlade);
+
+      [-0.78, 0.78].forEach((x) => {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.24), paintMat);
+        strut.position.set(x, 1.12, -1.72);
+        addPaintPart(strut);
+      });
+
+      // Front Bumper Grilles & Headlights
+      const upperGrille = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.2, 0.06), meshGrilleMat);
+      upperGrille.position.set(0, 0.72, 1.93);
+      car.add(upperGrille);
+
+      const lowerGrille = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.06), meshGrilleMat);
+      lowerGrille.position.set(0, 0.42, 1.93);
+      car.add(lowerGrille);
+
+      [-0.68, 0.68].forEach((x) => {
+        const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.08), headlightMat);
+        headlight.position.set(x, 0.72, 1.92);
+        car.add(headlight);
+      });
+
+      // 4 Gold 8-Spoke Rally Wheels
+      [
+        [-0.94, 0.36, 1.22],
+        [0.94, 0.36, 1.22],
+        [-0.94, 0.36, -1.22],
+        [0.94, 0.36, -1.22]
+      ].forEach(([x, y, z]) => {
+        const wheel = createDetailedWheel({ radius: 0.36, width: 0.25, rimColor: 0xeab308, spokes: 8 });
+        wheel.position.set(x, y, z);
+        car.add(wheel);
+        car.userData.wheels.push(wheel);
+      });
+
+      return car;
+    }
+
+    function createFormulaRacer(bodyColor = 0xfacc15) {
+      const car = new THREE.Group();
+      car.name = 'FormulaRacer';
+      car.userData.wheels = [];
+      car.userData.paintableMeshes = [];
+
+      const paintMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        roughness: 0.25,
+        metalness: 0.45
+      });
+      const carbonMat = new THREE.MeshStandardMaterial({
+        color: 0x18181b,
+        roughness: 0.55,
+        metalness: 0.35
+      });
+      const suspensionMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        roughness: 0.3,
+        metalness: 0.85
+      });
+
+      const addPaintPart = (mesh) => {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        car.add(mesh);
+        car.userData.paintableMeshes.push(mesh);
+      };
+
+      // Narrow Monocoque Chassis & Carbon Floor
+      const monocoque = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.42, 2.55), paintMat);
+      monocoque.position.set(0, 0.44, -0.15);
+      addPaintPart(monocoque);
+
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 2.45), carbonMat);
+      floor.position.set(0, 0.22, -0.25);
+      car.add(floor);
+
+      // Sculpted Sidepods & Carbon Intakes
+      [-0.58, 0.58].forEach((x) => {
+        const sidepod = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 1.45), paintMat);
+        sidepod.position.set(x, 0.42, -0.35);
+        addPaintPart(sidepod);
+
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.1), carbonMat);
+        intake.position.set(x, 0.44, 0.39);
+        car.add(intake);
+      });
+
+      // Tapered Front Nosecone & Multi-Element Front Wing
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 1.55), paintMat);
+      nose.position.set(0, 0.38, 1.55);
+      nose.rotation.x = 0.08;
+      addPaintPart(nose);
+
+      const frontWingMain = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.06, 0.42), paintMat);
+      frontWingMain.position.set(0, 0.22, 2.15);
+      addPaintPart(frontWingMain);
+
+      const frontWingFlap = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.05, 0.26), carbonMat);
+      frontWingFlap.position.set(0, 0.28, 2.05);
+      frontWingFlap.rotation.x = -0.2;
+      car.add(frontWingFlap);
+
+      [-1.02, 1.02].forEach((x) => {
+        const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.48), paintMat);
+        endplate.position.set(x, 0.32, 2.15);
+        addPaintPart(endplate);
+      });
+
+      // Cockpit, Driver Helmet & Halo Safety Bar
+      const cockpitWell = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.22, 0.85), carbonMat);
+      cockpitWell.position.set(0, 0.66, 0.05);
+      car.add(cockpitWell);
+
+      const helmet = new THREE.Mesh(
+        new THREE.SphereGeometry(0.17, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 })
+      );
+      helmet.position.set(0, 0.78, -0.05);
+      car.add(helmet);
+
+      const haloLoop = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 10, 24, Math.PI), carbonMat);
+      haloLoop.rotation.x = Math.PI / 2;
+      haloLoop.position.set(0, 0.84, 0.05);
+      car.add(haloLoop);
+
+      const haloPillar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.06), carbonMat);
+      haloPillar.position.set(0, 0.74, 0.32);
+      haloPillar.rotation.x = -0.35;
+      car.add(haloPillar);
+
+      // Overhead Airbox Intake & Shark Fin
+      const airbox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.55), paintMat);
+      airbox.position.set(0, 0.88, -0.45);
+      addPaintPart(airbox);
+
+      const sharkFin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.95), carbonMat);
+      sharkFin.position.set(0, 0.84, -1.05);
+      car.add(sharkFin);
+
+      // Tall Dual-Plane DRS Rear Wing
+      const rearWingMain = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.07, 0.34), paintMat);
+      rearWingMain.position.set(0, 0.98, -1.85);
+      addPaintPart(rearWingMain);
+
+      const rearWingDrs = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.05, 0.18), carbonMat);
+      rearWingDrs.position.set(0, 1.08, -1.92);
+      rearWingDrs.rotation.x = -0.25;
+      car.add(rearWingDrs);
+
+      [-0.78, 0.78].forEach((x) => {
+        const rearEndplate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.44), paintMat);
+        rearEndplate.position.set(x, 0.88, -1.86);
+        addPaintPart(rearEndplate);
+      });
+
+      // 4 Exposed Slick Tires + Suspension Wishbones
+      [
+        { pos: [-0.95, 0.38, 1.42], radius: 0.38, width: 0.32 },
+        { pos: [0.95, 0.38, 1.42], radius: 0.38, width: 0.32 },
+        { pos: [-0.98, 0.4, -1.35], radius: 0.4, width: 0.38 },
+        { pos: [0.98, 0.4, -1.35], radius: 0.4, width: 0.38 }
+      ].forEach(({ pos, radius, width }) => {
+        const wheel = createDetailedWheel({ radius, width, rimColor: 0x27272a, spokes: 6 });
+        wheel.position.set(pos[0], pos[1], pos[2]);
+        car.add(wheel);
+        car.userData.wheels.push(wheel);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(pos[0]) * 0.75, 0.035, 0.06), suspensionMat);
+        arm.position.set(pos[0] * 0.55, pos[1] + 0.04, pos[2]);
+        car.add(arm);
+      });
+
+      return car;
+    }
+
+    const CAR_METADATA = {
+      sport: {
+        id: 'sport',
+        name: 'Sport Coupe',
+        filename: 'createSportCoupe.js',
+        defaultColor: '#dc2626',
+        wheelSpec: '10-Spoke Bronze',
+        aeroSpec: 'Ducktail + Vents',
+        meshCount: '26 Meshes',
+        builder: createSportCoupe,
+        partsSummary: [
+          { name: 'chassis (low-poly supercar)', dims: '1.88 x 0.52 x 3.90', swatch: '#dc2626' },
+          { name: 'sloped_hood + dual_vents', dims: '1.78 x 0.28 x 1.35', swatch: '#dc2626' },
+          { name: 'teardrop_cabin + roof_cap', dims: '1.46 x 0.52 x 1.85', swatch: '#0f172a' },
+          { name: 'ducktail_spoiler', dims: '1.84 x 0.14 x 0.25', swatch: '#dc2626' },
+          { name: 'swept_led_headlights (x2)', dims: 'emissive: 2.2', swatch: '#e0f2fe' },
+          { name: 'alloy_wheels_10_spoke (x4)', dims: 'r=0.36, w=0.24', swatch: '#b89778' }
+        ]
+      },
+      rally: {
+        id: 'rally',
+        name: 'Rally Hatch',
+        filename: 'createRallyHatch.js',
+        defaultColor: '#1d4ed8',
+        wheelSpec: '8-Spoke Gold',
+        aeroSpec: 'WRC Wing + Scoops',
+        meshCount: '31 Meshes',
+        builder: createRallyHatch,
+        partsSummary: [
+          { name: 'wrc_rally_body', dims: '1.92 x 0.68 x 3.85', swatch: '#1d4ed8' },
+          { name: 'hood_scoop + roof_scoop', dims: '0.55 x 0.12 x 0.45', swatch: '#111827' },
+          { name: 'yellow_swoosh_livery', dims: 'side + hood decals', swatch: '#facc15' },
+          { name: 'door_number_plates (#1)', dims: '0.04 x 0.42 x 0.52', swatch: '#ffffff' },
+          { name: 'high_downforce_wrc_wing', dims: '1.76 x 0.08 x 0.28', swatch: '#1d4ed8' },
+          { name: 'gold_rally_wheels (x4)', dims: 'r=0.36, w=0.25', swatch: '#eab308' }
+        ]
+      },
+      formula: {
+        id: 'formula',
+        name: 'Formula Racer',
+        filename: 'createFormulaRacer.js',
+        defaultColor: '#facc15',
+        wheelSpec: '6-Spoke Slicks',
+        aeroSpec: 'Halo + DRS Wing',
+        meshCount: '34 Meshes',
+        builder: createFormulaRacer,
+        partsSummary: [
+          { name: 'monocoque_chassis + sidepods', dims: '0.78 x 0.42 x 2.55', swatch: '#facc15' },
+          { name: 'carbon_undertray + shark_fin', dims: '1.48 x 0.06 x 2.45', swatch: '#18181b' },
+          { name: 'tapered_nose + multi_front_wing', dims: '2.05 x 0.06 x 0.42', swatch: '#facc15' },
+          { name: 'halo_cockpit_bar + driver_helmet', dims: 'torus r=0.28', swatch: '#f8fafc' },
+          { name: 'dual_plane_drs_rear_wing', dims: '1.55 x 0.07 x 0.34', swatch: '#facc15' },
+          { name: 'open_wheel_slicks + wishbones', dims: 'r=0.38 / 0.40', swatch: '#27272a' }
+        ]
+      }
+    };
+
+    function createVehicleMesh(modelKey, customHexColor = null) {
+      const meta = CAR_METADATA[modelKey] || CAR_METADATA.formula;
+      const colorHex = customHexColor
+        ? new THREE.Color(customHexColor).getHex()
+        : new THREE.Color(meta.defaultColor).getHex();
+      return meta.builder(colorHex);
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & MOCK DATA
+    // =========================================================================
+    const RACE_TEXTS = {
+      Easy: [
+        "The future belongs to those who never stop learning and pushing their limits on every straightaway.",
+        "Fast fingers and steady focus win every championship race under the neon lights of the cyber arena.",
+        "Keep your eyes on the road ahead and type every word with precision to cross the finish line first."
+      ],
+      Medium: [
+        "Precision under pressure separates true racing champions from casual contenders when every millisecond counts.",
+        "Aerodynamic downforce, crisp gear shifts, and flawless keystrokes propel your vehicle past rivals at top speed.",
+        "Mastering rhythm and accuracy unlocks sustained velocity without losing momentum on technical hairpin corners."
+      ],
+      Hard: [
+        "Synchronizing real-time telemetry across five concurrent lanes requires sub-millisecond validation and zero-latency input!",
+        "Turbocharged twin-scroll compressors whine at 14,500 RPM while carbon-ceramic rotors glow crimson under heavy braking.",
+        "Extraordinary velocity demands unwavering concentration: eliminate typographical errors to maximize your WPM multiplier."
+      ]
+    };
+
+    const STATE = {
+      currentView: 'garage',
+      username: 'NitroRacer_01',
+      equippedCar: 'formula',
+      customPaint: null,
+      garageSelectedCar: 'formula',
+      garageSpin: true,
+      garageWheelSpeed: 4.5,
+      garageWireframe: false,
+      soundEnabled: true,
+      stats: {
+        racesPlayed: 148,
+        victories: 64,
+        avgWpm: 94,
+        bestWpm: 128
+      },
+      history: [
+        { pos: '1st', wpm: 112, acc: '98.4%', car: 'Formula Racer', mode: 'Multiplayer', date: '12 mins ago' },
+        { pos: '2nd', wpm: 96, acc: '96.1%', car: 'Sport Coupe', mode: 'Multiplayer', date: '1 hour ago' },
+        { pos: '1st', wpm: 104, acc: '99.0%', car: 'Rally Hatch', mode: 'Practice', date: 'Yesterday' }
+      ],
+      rooms: [
+        { code: 'TR-82941', name: 'Midnight Neon Grand Prix', host: 'NitroRacer_01', players: 3, max: 5, status: 'Waiting', diff: 'Medium', joined: true },
+        { code: 'TR-40192', name: 'Cyber Circuit Sprint', host: 'VelocityVixen', players: 4, max: 5, status: 'Waiting', diff: 'Hard', joined: false },
+        { code: 'TR-19384', name: 'Rookie Warmup Cup', host: 'ByteDrifter', players: 2, max: 5, status: 'Waiting', diff: 'Easy', joined: false },
+        { code: 'TR-77510', name: 'Apex Legends 120+ WPM', host: 'TurboSyntax', players: 5, max: 5, status: 'Racing', diff: 'Hard', joined: false }
+      ],
+      activeLobby: {
+        code: 'TR-82941',
+        name: 'Midnight Neon Grand Prix',
+        diff: 'Medium',
+        privacy: 'Public',
+        slots: [
+          { username: 'NitroRacer_01', role: 'Host', car: 'Formula Racer', ready: true, isUser: true },
+          { username: 'VelocityVixen', role: 'Player', car: 'Sport Coupe', ready: true, isUser: false },
+          { username: 'ByteDrifter', role: 'Player', car: 'Rally Hatch', ready: false, isUser: false },
+          null,
+          null
+        ]
+      },
+      race: {
+        active: false,
+        countdown: 0,
+        mode: 'multiplayer',
+        text: '',
+        typed: '',
+        totalKeystrokes: 0,
+        correctKeystrokes: 0,
+        startTime: 0,
+        finished: false,
+        racers: []
+      }
+    };
+
+    // =========================================================================
+    // 3. WEBAUDIO SYNTHESIZER (NO EXTERNAL AUDIO URLS)
+    // =========================================================================
+    let audioCtx = null;
+
+    function playTone(freq, type = 'sine', duration = 0.08, volume = 0.08) {
+      if (!STATE.soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        // Ignore audio errors before user gesture
+      }
+    }
+
+    function toggleSound() {
+      STATE.soundEnabled = !STATE.soundEnabled;
+      const el = document.getElementById('sound-status');
+      if (el) {
+        el.textContent = STATE.soundEnabled ? 'ON' : 'OFF';
+        el.className = STATE.soundEnabled ? 'font-mono text-emerald-400 font-bold' : 'font-mono text-rose-400 font-bold';
+      }
+      showToast(`Audio SFX ${STATE.soundEnabled ? 'Enabled' : 'Muted'}`, 'info');
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & TOAST SYSTEM
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        info: 'border-cyan-500/50 bg-navy-900/95 text-cyan-200',
+        success: 'border-emerald-500/50 bg-navy-900/95 text-emerald-200',
+        error: 'border-rose-500/50 bg-navy-900/95 text-rose-200'
+      };
+      const icons = {
+        info: 'fa-circle-info text-cyan-400',
+        success: 'fa-circle-check text-emerald-400',
+        error: 'fa-triangle-exclamation text-rose-400'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-xs font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm"></i><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    function toggleMobileNav() {
+      const sidebar = document.getElementById('sidebar');
+      sidebar.classList.toggle('-translate-x-full');
+    }
+
+    function navigate(viewId) {
+      STATE.currentView = viewId;
+
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById(`view-${viewId}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.nav === viewId);
+      });
+
+      const sidebar = document.getElementById('sidebar');
+      if (window.innerWidth < 1024 && !sidebar.classList.contains('-translate-x-full')) {
+        sidebar.classList.add('-translate-x-full');
+      }
+
+      if (viewId === 'garage') {
+        resizeGarageRenderer();
+      } else if (viewId === 'race') {
+        resizeRaceRenderer();
+      } else if (viewId === 'home') {
+        refreshDashboardUI();
+      } else if (viewId === 'rooms') {
+        renderRoomsPage();
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS SCENE A: 3D CAR GARAGE & LIVE CODE STUDIO
+    // =========================================================================
+    let garageScene, garageCamera, garageRenderer, garageControls, garageCarGroup, garageTurntable;
+
+    function initGarage3D() {
+      const container = document.getElementById('garage-canvas-container');
+      if (!container) return;
+
+      garageScene = new THREE.Scene();
+      garageScene.background = new THREE.Color(0x070b14);
+      garageScene.fog = new THREE.FogExp2(0x070b14, 0.042);
+
+      const width = container.clientWidth || 700;
+      const height = container.clientHeight || 440;
+
+      garageCamera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+      garageCamera.position.set(4.1, 2.3, 4.5);
+
+      garageRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      garageRenderer.setSize(width, height);
+      garageRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      garageRenderer.shadowMap.enabled = true;
+      garageRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(garageRenderer.domElement);
+
+      garageControls = new THREE.OrbitControls(garageCamera, garageRenderer.domElement);
+      garageControls.enableDamping = true;
+      garageControls.dampingFactor = 0.06;
+      garageControls.minDistance = 2.5;
+      garageControls.maxDistance = 10;
+      garageControls.maxPolarAngle = Math.PI / 2 - 0.03;
+      garageControls.target.set(0, 0.65, 0);
+
+      // Studio Lighting
+      const ambientLight = new THREE.AmbientLight(0xe0f2fe, 0.75);
+      garageScene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      keyLight.position.set(5, 9, 6);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 1024;
+      keyLight.shadow.mapSize.height = 1024;
+      garageScene.add(keyLight);
+
+      const cyanRim = new THREE.PointLight(0x00f0ff, 1.6, 16);
+      cyanRim.position.set(-4.5, 2.5, -3.5);
+      garageScene.add(cyanRim);
+
+      const purpleRim = new THREE.PointLight(0xa855f7, 1.5, 16);
+      purpleRim.position.set(4.5, 2.2, -3.5);
+      garageScene.add(purpleRim);
+
+      // Neon Showroom Grid & Turntable
+      const gridHelper = new THREE.GridHelper(24, 36, 0x00f0ff, 0x162038);
+      garageScene.add(gridHelper);
+
+      garageTurntable = new THREE.Group();
+      const discGeo = new THREE.CylinderGeometry(2.65, 2.8, 0.08, 48);
+      const discMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        metalness: 0.75,
+        roughness: 0.25
+      });
+      const discMesh = new THREE.Mesh(discGeo, discMat);
+      discMesh.receiveShadow = true;
+      discMesh.position.y = 0.04;
+      garageTurntable.add(discMesh);
+
+      const ringGeo = new THREE.RingGeometry(2.62, 2.72, 64);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.position.y = 0.085;
+      garageTurntable.add(ringMesh);
+
+      garageScene.add(garageTurntable);
+
+      loadGarageVehicle('formula');
+    }
+
+    function loadGarageVehicle(modelKey) {
+      if (garageCarGroup && garageTurntable) {
+        garageTurntable.remove(garageCarGroup);
+      }
+      const paint = (modelKey === STATE.equippedCar) ? STATE.customPaint : null;
+      garageCarGroup = createVehicleMesh(modelKey, paint);
+      garageCarGroup.position.y = 0.08;
+      garageTurntable.add(garageCarGroup);
+
+      if (STATE.garageWireframe) {
+        applyWireframeToGroup(garageCarGroup, true);
+      }
+      updateInspectorUI(modelKey);
+    }
+
+    function selectGarageCar(modelKey) {
+      STATE.garageSelectedCar = modelKey;
+      document.querySelectorAll('.car-select-card').forEach(card => {
+        card.classList.remove('border-2', 'border-cyan-400');
+        card.classList.add('border', 'border-slate-800');
+      });
+      const activeCard = document.getElementById(`car-card-${modelKey}`);
+      if (activeCard) {
+        activeCard.classList.remove('border', 'border-slate-800');
+        activeCard.classList.add('border-2', 'border-cyan-400');
+      }
+      loadGarageVehicle(modelKey);
+    }
+
+    function setCarPaintColor(hex) {
+      const targetColor = hex === 'default' ? null : hex;
+      STATE.customPaint = targetColor;
+      if (garageCarGroup) {
+        const meta = CAR_METADATA[STATE.garageSelectedCar];
+        const defaultCol = new THREE.Color(meta.defaultColor);
+        garageCarGroup.userData.paintableMeshes.forEach(mesh => {
+          mesh.material.color.set(targetColor ? new THREE.Color(targetColor) : defaultCol);
+        });
+      }
+      updateInspectorUI(STATE.garageSelectedCar);
+      showToast(targetColor ? `Applied custom paint ${targetColor}` : 'Restored factory paint', 'info');
+    }
+
+    function updateWheelSpinSpeed(val) {
+      STATE.garageWheelSpeed = parseFloat(val);
+      document.getElementById('wheel-spin-val').textContent = `${STATE.garageWheelSpeed.toFixed(1)}x`;
+    }
+
+    function setGarageCameraPreset(preset) {
+      if (!garageCamera || !garageControls) return;
+      if (preset === 'hero') {
+        garageCamera.position.set(4.1, 2.3, 4.5);
+        garageControls.target.set(0, 0.65, 0);
+      } else if (preset === 'front') {
+        garageCamera.position.set(0.2, 1.35, 5.2);
+        garageControls.target.set(0, 0.55, 0);
+      } else if (preset === 'top') {
+        garageCamera.position.set(0.01, 6.4, 0.8);
+        garageControls.target.set(0, 0.4, 0);
+      }
+      garageControls.update();
+    }
+
+    function setGarageRightTab(tab) {
+      const codePanel = document.getElementById('garage-tab-code');
+      const partsPanel = document.getElementById('garage-tab-parts');
+      const codeBtn = document.getElementById('tab-btn-code');
+      const partsBtn = document.getElementById('tab-btn-parts');
+
+      if (tab === 'code') {
+        codePanel.classList.remove('hidden');
+        partsPanel.classList.add('hidden');
+        codeBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 transition';
+        partsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      } else {
+        codePanel.classList.add('hidden');
+        partsPanel.classList.remove('hidden');
+        partsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 transition';
+        codeBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white transition';
+      }
+    }
+
+    function copySelectedCarCode() {
+      const codeText = document.getElementById('live-car-code-block').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = codeText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(`Copied ${CAR_METADATA[STATE.garageSelectedCar].filename} to clipboard!`, 'success');
+    }
+
+    function equipCurrentGarageCar() {
+      STATE.equippedCar = STATE.garageSelectedCar;
+      const carName = CAR_METADATA[STATE.equippedCar].name;
+      document.getElementById('sidebar-equipped-car').textContent = carName;
+      document.getElementById('dash-equipped-car').textContent = carName;
+
+      if (STATE.activeLobby.slots[0]) {
+        STATE.activeLobby.slots[0].car = carName;
+      }
+      showToast(`Equipped ${carName} for racing!`, 'success');
+    }
+
+    function toggleGarageSpin() {
+      STATE.garageSpin = !STATE.garageSpin;
+      const btn = document.getElementById('garage-spin-btn');
+      btn.innerHTML = `<i class="fa-solid fa-rotate mr-1.5"></i>Turntable: ${STATE.garageSpin ? 'ON' : 'OFF'}`;
+    }
+
+    function toggleWireframeMode() {
+      STATE.garageWireframe = !STATE.garageWireframe;
+      const btn = document.getElementById('wireframe-btn');
+      btn.innerHTML = `<i class="fa-solid fa-border-all mr-1.5 text-purple-400"></i>Wireframe: ${STATE.garageWireframe ? 'ON' : 'OFF'}`;
+      if (garageCarGroup) {
+        applyWireframeToGroup(garageCarGroup, STATE.garageWireframe);
+      }
+    }
+
+    function applyWireframeToGroup(group, enabled) {
+      group.traverse(obj => {
+        if (obj.isMesh && obj.material) {
+          obj.material.wireframe = enabled;
+        }
+      });
+    }
+
+    function updateInspectorUI() {}
+
+    function resizeGarageRenderer() {
+      const container = document.getElementById('garage-canvas-container');
+      if (!container || !garageRenderer || !garageCamera) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        garageCamera.aspect = w / h;
+        garageCamera.updateProjectionMatrix();
+        garageRenderer.setSize(w, h);
+      }
+    }
+
+    // =========================================================================
+    // 6. THREE.JS SCENE B: 5-LANE 3D RACING TRACK & LIVE GAMEPLAY
+    // =========================================================================
+    let raceScene, raceCamera, raceRenderer;
+    let raceCameraMode = 'chase';
+    let TRACK_LENGTH = 900;
+    const LANE_X = [-5.4, -2.7, 0, 2.7, 5.4];
+
+    function initRace3D() {
+      const container = document.getElementById('race-canvas-container');
+      if (!container) return;
+
+      raceScene = new THREE.Scene();
+      raceScene.background = new THREE.Color(0x060913);
+      raceScene.fog = new THREE.FogExp2(0x060913, 0.0085);
+
+      const width = container.clientWidth || 900;
+      const height = container.clientHeight || 350;
+
+      raceCamera = new THREE.PerspectiveCamera(52, width / height, 0.1, 450);
+      raceCamera.position.set(0, 7.5, -13);
+
+      raceRenderer = new THREE.WebGLRenderer({ antialias: true });
+      raceRenderer.setSize(width, height);
+      raceRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      raceRenderer.shadowMap.enabled = true;
+      container.appendChild(raceRenderer.domElement);
+
+      // Track Lighting
+      raceScene.add(new THREE.AmbientLight(0xdbeafe, 0.75));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      dirLight.position.set(20, 45, 30);
+      dirLight.castShadow = true;
+      raceScene.add(dirLight);
+
+      // Asphalt Road Surface (5 Lanes wide)
+      const roadWidth = 15.5;
+      const roadGeo = new THREE.PlaneGeometry(roadWidth, TRACK_LENGTH + 45);
+      roadGeo.rotateX(-Math.PI / 2);
+      const roadMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.75,
+        metalness: 0.2
+      });
+      const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+      roadMesh.position.set(0, 0, TRACK_LENGTH / 2 - 10);
+      roadMesh.receiveShadow = true;
+      raceScene.add(roadMesh);
+
+      // Glowing Lane Divider Strips
+      const dividerPositions = [-4.05, -1.35, 1.35, 4.05];
+      const dashGeo = new THREE.PlaneGeometry(0.14, 3.4);
+      dashGeo.rotateX(-Math.PI / 2);
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      dividerPositions.forEach(xPos => {
+        for (let z = -5; z < TRACK_LENGTH + 15; z += 8) {
+          const dash = new THREE.Mesh(dashGeo, dashMat);
+          dash.position.set(xPos, 0.02, z);
+          raceScene.add(dash);
+        }
+      });
+
+      // Outer Neon Guardrails & Light Pylons
+      [-roadWidth / 2 - 0.3, roadWidth / 2 + 0.3].forEach((xEdge, idx) => {
+        const railGeo = new THREE.BoxGeometry(0.45, 0.65, TRACK_LENGTH + 45);
+        const railMat = new THREE.MeshStandardMaterial({
+          color: idx === 0 ? 0x00f0ff : 0xa855f7,
+          emissive: idx === 0 ? 0x00f0ff : 0xa855f7,
+          emissiveIntensity: 0.55
+        });
+        const rail = new THREE.Mesh(railGeo, railMat);
+        rail.position.set(xEdge, 0.32, TRACK_LENGTH / 2 - 10);
+        raceScene.add(rail);
+
+        for (let z = 0; z <= TRACK_LENGTH + 10; z += 16) {
+          const archGeo = new THREE.BoxGeometry(0.25, 4.5, 0.25);
+          const arch = new THREE.Mesh(archGeo, railMat);
+          arch.position.set(xEdge, 2.25, z);
+          raceScene.add(arch);
+        }
+      });
+
+      // Checkered Finish Line & Overhead Gantry
+      const finishBannerGeo = new THREE.BoxGeometry(roadWidth + 1.4, 0.7, 0.5);
+      const finishBannerMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.5
+      });
+      const finishBanner = new THREE.Mesh(finishBannerGeo, finishBannerMat);
+      finishBanner.position.set(0, 4.4, TRACK_LENGTH);
+      raceScene.add(finishBanner);
+
+      const finishStripGeo = new THREE.PlaneGeometry(roadWidth, 2.4);
+      finishStripGeo.rotateX(-Math.PI / 2);
+      const finishStripMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      const finishStrip = new THREE.Mesh(finishStripGeo, finishStripMat);
+      finishStrip.position.set(0, 0.03, TRACK_LENGTH);
+      raceScene.add(finishStrip);
+    }
+
+    function setRaceCameraMode(mode) {
+      raceCameraMode = mode;
+      document.querySelectorAll('[data-cam]').forEach(b => {
+        b.className = 'px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border ' + (b.dataset.cam === mode ? 'bg-cyan-500 text-slate-950 border-cyan-500' : 'bg-navy-950/85 text-slate-300 border-slate-700');
+      });
+    }
+
+    function resizeRaceRenderer() {
+      const container = document.getElementById('race-canvas-container');
+      if (!container || !raceRenderer || !raceCamera) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        raceCamera.aspect = w / h;
+        raceCamera.updateProjectionMatrix();
+        raceRenderer.setSize(w, h);
+      }
+    }
+
+    // =========================================================================
+    // 7. RACE ENGINE, TYPING MECHANICS & AI OPPONENTS
+    // =========================================================================
+    let countdownTimer = null;
+
+    function quickPlayRace(mode = 'multiplayer') {
+      STATE.race.mode = mode;
+      navigate('race');
+      setupRaceSession();
+    }
+
+    function restartRaceSession() {
+      setupRaceSession();
+    }
+
+    function setupRaceSession() {
+      if (countdownTimer) clearInterval(countdownTimer);
+
+      if (raceScene && STATE.race.racers.length) {
+        STATE.race.racers.forEach(r => {
+          if (r.mesh) raceScene.remove(r.mesh);
+        });
+      }
+
+      const diff = STATE.activeLobby.diff || 'Medium';
+      const pool = RACE_TEXTS[diff] || RACE_TEXTS.Medium;
+      const sentence = pool[Math.floor(Math.random() * pool.length)];
+
+      STATE.race = {
+        active: false,
+        countdown: 3,
+        mode: STATE.race.mode,
+        text: sentence,
+        typed: '',
+        totalKeystrokes: 0,
+        correctKeystrokes: 0,
+        startTime: 0,
+        finished: false,
+        racers: []
+      };
+
+      const playerModel = STATE.equippedCar;
+      const playerPaint = STATE.customPaint;
+
+      const aiConfigs = STATE.race.mode === 'practice'
+        ? [
+            { name: 'Ghost_Pace_70', model: 'sport', paint: '#64748b', baseWpm: 68 },
+            { name: 'Ghost_Pace_95', model: 'rally', paint: '#0284c7', baseWpm: 92 },
+            { name: 'Ghost_Pace_115', model: 'formula', paint: '#eab308', baseWpm: 112 },
+            { name: 'Track_Marshal', model: 'sport', paint: '#334155', baseWpm: 50 }
+          ]
+        : [
+            { name: 'VelocityVixen', model: 'sport', paint: '#ec4899', baseWpm: 88 },
+            { name: 'ByteDrifter', model: 'rally', paint: '#1d4ed8', baseWpm: 76 },
+            { name: 'TurboSyntax', model: 'formula', paint: '#facc15', baseWpm: 104 },
+            { name: 'ApexCipher', model: 'sport', paint: '#dc2626', baseWpm: 66 }
+          ];
+
+      // Lane 2 (center, x=0) is always the human player
+      const lineup = [
+        { ...aiConfigs[0], lane: 0, isPlayer: false },
+        { ...aiConfigs[1], lane: 1, isPlayer: false },
+        { name: STATE.username, model: playerModel, paint: playerPaint, baseWpm: 0, lane: 2, isPlayer: true },
+        { ...aiConfigs[2], lane: 3, isPlayer: false },
+        { ...aiConfigs[3], lane: 4, isPlayer: false }
+      ];
+
+      STATE.race.racers = lineup.map(item => {
+        const mesh = createVehicleMesh(item.model, item.paint);
+        mesh.position.set(LANE_X[item.lane], 0, 0);
+        if (raceScene) raceScene.add(mesh);
+
+        return {
+          name: item.name,
+          modelName: CAR_METADATA[item.model].name,
+          lane: item.lane,
+          isPlayer: item.isPlayer,
+          baseWpm: item.baseWpm,
+          wpm: 0,
+          accuracy: 100,
+          progress: 0,
+          currentZ: 0,
+          finishedTime: null,
+          mesh
+        };
+      });
+
+      document.getElementById('race-room-badge').textContent =
+        STATE.race.mode === 'practice' ? 'SOLO PRACTICE' : `ROOM: ${STATE.activeLobby.code}`;
+      document.getElementById('race-mode-label').textContent =
+        STATE.race.mode === 'practice' ? 'Solo Time Trial vs Pace Ghosts' : `${STATE.activeLobby.name} (${diff})`;
+
+      const input = document.getElementById('race-typing-input');
+      input.value = '';
+      input.disabled = true;
+      input.placeholder = 'Get ready... Race starts in 3...';
+
+      renderTypingText();
+      updateRaceTelemetryUI();
+
+      // 3-2-1-GO Countdown
+      const overlay = document.getElementById('race-countdown-overlay');
+      const numEl = document.getElementById('race-countdown-number');
+      overlay.classList.remove('hidden');
+
+      let count = 3;
+      numEl.textContent = count;
+      playTone(440, 'triangle', 0.14, 0.1);
+
+      countdownTimer = setInterval(() => {
+        count -= 1;
+        if (count > 0) {
+          numEl.textContent = count;
+          numEl.classList.remove('countdown-animate');
+          void numEl.offsetWidth;
+          numEl.classList.add('countdown-animate');
+          playTone(440, 'triangle', 0.14, 0.1);
+        } else if (count === 0) {
+          numEl.textContent = 'GO!';
+          numEl.classList.add('text-cyan-300');
+          playTone(880, 'sawtooth', 0.25, 0.12);
+
+          STATE.race.active = true;
+          STATE.race.startTime = performance.now();
+          input.disabled = false;
+          input.placeholder = 'Type the text above as fast and accurately as possible!';
+          input.focus();
+
+          setTimeout(() => {
+            overlay.classList.add('hidden');
+            numEl.classList.remove('text-cyan-300');
+          }, 450);
+          clearInterval(countdownTimer);
+        }
+      }, 850);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const input = document.getElementById('race-typing-input');
+      if (!input) return;
+
+      input.addEventListener('input', (e) => {
+        if (!STATE.race.active || STATE.race.finished) return;
+
+        const target = STATE.race.text;
+        const val = e.target.value;
+        STATE.race.totalKeystrokes += 1;
+
+        if (target.startsWith(val)) {
+          STATE.race.typed = val;
+          STATE.race.correctKeystrokes = val.length;
+          playTone(580 + (val.length % 8) * 35, 'sine', 0.04, 0.05);
+
+          const warnEl = document.getElementById('typo-warning');
+          warnEl.textContent = 'Clean streak — full throttle!';
+          warnEl.className = 'font-mono text-emerald-400';
+
+          if (val.length === target.length) {
+            completePlayerRace();
+          }
+        } else {
+          playTone(165, 'sawtooth', 0.11, 0.09);
+          const panel = document.getElementById('typing-panel');
+          panel.classList.remove('shake-error');
+          void panel.offsetWidth;
+          panel.classList.add('shake-error');
+
+          const warnEl = document.getElementById('typo-warning');
+          warnEl.textContent = 'Typo detected! Fix character to advance';
+          warnEl.className = 'font-mono text-rose-400 font-bold';
+
+          e.target.value = STATE.race.typed;
+        }
+
+        renderTypingText();
+        updateRaceTelemetryUI();
+      });
+    });
+
+    function renderTypingText() {
+      const display = document.getElementById('race-text-display');
+      if (!display) return;
+      const target = STATE.race.text;
+      const typedLen = STATE.race.typed.length;
+
+      let html = '';
+      for (let i = 0; i < target.length; i++) {
+        const ch = target[i] === ' ' ? '&nbsp;' : escapeHtml(target[i]);
+        if (i < typedLen) {
+          html += `<span class="text-emerald-400 font-bold">${ch}</span>`;
+        } else if (i === typedLen) {
+          html += `<span class="typing-current text-white font-bold">${ch}</span>`;
+        } else {
+          html += `<span class="text-slate-400">${ch}</span>`;
+        }
+      }
+      display.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function updateRaceTelemetryUI() {
+      const playerRacer = STATE.race.racers.find(r => r.isPlayer);
+      if (!playerRacer) return;
+
+      const elapsedMin = STATE.race.startTime > 0
+        ? Math.max((performance.now() - STATE.race.startTime) / 60000, 0.008)
+        : 0.01;
+
+      const correctChars = STATE.race.typed.length;
+      const totalChars = STATE.race.text.length || 1;
+
+      const wpm = STATE.race.active
+        ? Math.round((correctChars / 5) / elapsedMin)
+        : 0;
+
+      const accuracy = STATE.race.totalKeystrokes > 0
+        ? Math.min(100, Math.round((correctChars / STATE.race.totalKeystrokes) * 100))
+        : 100;
+
+      const progress = Math.min(100, Math.round((correctChars / totalChars) * 100));
+
+      playerRacer.wpm = wpm;
+      playerRacer.accuracy = accuracy;
+      playerRacer.progress = progress;
+
+      const sorted = [...STATE.race.racers].sort((a, b) => b.progress - a.progress);
+      const rank = sorted.findIndex(r => r.isPlayer) + 1;
+      const suffixes = ['st', 'nd', 'rd', 'th', 'th'];
+
+      document.getElementById('live-position').textContent = `${rank}${suffixes[rank - 1] || 'th'} / 5`;
+      document.getElementById('live-wpm').textContent = wpm;
+      document.getElementById('live-accuracy').textContent = `${accuracy}%`;
+      document.getElementById('live-progress').textContent = `${progress}%`;
+
+      const barsContainer = document.getElementById('lane-telemetry-bars');
+      if (barsContainer) {
+        barsContainer.innerHTML = STATE.race.racers.map((r, i) => `
+          <div class="px-3 py-2 rounded-xl bg-navy-900/90 border ${r.isPlayer ? 'border-cyan-400/70' : 'border-slate-800'} text-xs">
+            <div class="flex items-center justify-between font-mono mb-1">
+              <span class="truncate font-bold ${r.isPlayer ? 'text-cyan-300' : 'text-slate-300'}">L${i + 1}: ${r.name}</span>
+              <span class="text-slate-400">${Math.round(r.wpm)} WPM</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full transition-all duration-150 ${r.isPlayer ? 'bg-gradient-to-r from-cyan-400 to-purple-500' : 'bg-slate-500'}" style="width:${r.progress}%"></div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function completePlayerRace() {
+      if (STATE.race.finished) return;
+      STATE.race.finished = true;
+      STATE.race.active = false;
+
+      const input = document.getElementById('race-typing-input');
+      input.disabled = true;
+
+      const now = performance.now();
+      const playerRacer = STATE.race.racers.find(r => r.isPlayer);
+      playerRacer.progress = 100;
+      playerRacer.finishedTime = ((now - STATE.race.startTime) / 1000).toFixed(2);
+
+      STATE.race.racers.forEach(r => {
+        if (!r.isPlayer && !r.finishedTime) {
+          const remainingRatio = Math.max(0.05, (100 - r.progress) / 100);
+          const estExtraSec = remainingRatio * 14;
+          r.finishedTime = (parseFloat(playerRacer.finishedTime) + estExtraSec).toFixed(2);
+          r.wpm = Math.round(r.baseWpm);
+        }
+      });
+
+      const standings = [...STATE.race.racers].sort((a, b) => parseFloat(a.finishedTime) - parseFloat(b.finishedTime));
+      const playerRank = standings.findIndex(r => r.isPlayer) + 1;
+
+      STATE.stats.racesPlayed += 1;
+      if (playerRank === 1) STATE.stats.victories += 1;
+      const finalWpm = playerRacer.wpm || 95;
+      STATE.stats.avgWpm = Math.round((STATE.stats.avgWpm + finalWpm) / 2);
+      const isNewPB = finalWpm > STATE.stats.bestWpm;
+      if (isNewPB) STATE.stats.bestWpm = finalWpm;
+
+      const suffixes = ['st', 'nd', 'rd', 'th', 'th'];
+      const posLabel = `${playerRank}${suffixes[playerRank - 1]}`;
+      STATE.history.unshift({
+        pos: posLabel,
+        wpm: finalWpm,
+        acc: `${playerRacer.accuracy}%`,
+        car: CAR_METADATA[STATE.equippedCar].name,
+        mode: STATE.race.mode === 'practice' ? 'Practice' : 'Multiplayer',
+        date: 'Just now'
+      });
+
+      playTone(523.25, 'triangle', 0.14, 0.12);
+      setTimeout(() => playTone(659.25, 'triangle', 0.14, 0.12), 120);
+      setTimeout(() => playTone(783.99, 'triangle', 0.25, 0.14), 240);
+
+      showRaceResultsModal(standings, isNewPB);
+    }
+
+    function showRaceResultsModal(standings, isNewPB) {
+      const winner = standings[0];
+      document.getElementById('results-winner-headline').textContent = `1st Place — ${winner.name} Wins!`;
+      document.getElementById('results-pb-badge').textContent = isNewPB
+        ? `NEW PERSONAL BEST: ${winner.wpm} WPM!`
+        : `Completed ${STATE.race.text.length} characters • Track Telemetry Saved`;
+
+      const medals = ['text-amber-400', 'text-slate-300', 'text-amber-600', 'text-slate-500', 'text-slate-500'];
+      const list = document.getElementById('results-standings-list');
+      list.innerHTML = standings.map((r, idx) => `
+        <div class="flex items-center justify-between p-3.5 rounded-2xl ${r.isPlayer ? 'bg-cyan-500/15 border border-cyan-400/50' : 'bg-navy-950/85 border border-slate-800'}">
+          <div class="flex items-center gap-3">
+            <span class="font-display font-black text-lg w-7 ${medals[idx]}">#${idx + 1}</span>
+            <div>
+              <p class="font-bold text-sm text-white">${r.name} ${r.isPlayer ? '<span class="text-[10px] font-mono text-cyan-300 ml-1">(YOU)</span>' : ''}</p>
+              <p class="text-[11px] text-slate-400 font-mono">${r.modelName}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-4 text-right font-mono text-xs">
+            <div>
+              <span class="text-slate-500 block text-[10px]">SPEED</span>
+              <span class="text-cyan-300 font-bold">${r.wpm} WPM</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px]">ACC</span>
+              <span class="text-emerald-400 font-bold">${r.accuracy}%</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block text-[10px]">TIME</span>
+              <span class="text-white font-bold">${r.finishedTime}s</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('race-results-modal').classList.remove('hidden');
+    }
+
+    function closeResultsModal() {
+      document.getElementById('race-results-modal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 8. DASHBOARD, MULTIPLAYER ROOMS, LOBBY & LEADERBOARD UI
+    // =========================================================================
+    function refreshDashboardUI() {
+      document.getElementById('stat-races').textContent = STATE.stats.racesPlayed;
+      document.getElementById('stat-wins').textContent = STATE.stats.victories;
+      document.getElementById('stat-avg-wpm').textContent = STATE.stats.avgWpm;
+      document.getElementById('stat-best-wpm').textContent = STATE.stats.bestWpm;
+      document.getElementById('nav-room-count').textContent = STATE.rooms.length;
+
+      const dashRooms = document.getElementById('dashboard-rooms-list');
+      if (dashRooms) {
+        dashRooms.innerHTML = STATE.rooms.slice(0, 3).map(room => `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-navy-950/80 border border-slate-800/90">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-white">${room.name}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-800 font-mono text-[11px] text-cyan-300">${room.code}</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">Host: ${room.host} • ${room.players}/${room.max} Players • <span class="${room.status === 'Waiting' ? 'text-emerald-400' : 'text-amber-400'}">${room.status}</span></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="enterSpecificRoom('${room.code}')" class="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-xs font-bold transition">
+                ${room.joined ? 'Open Lobby' : 'Join'}
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const histList = document.getElementById('recent-history-list');
+      if (histList) {
+        histList.innerHTML = STATE.history.slice(0, 5).map(h => `
+          <div class="flex items-center justify-between p-3 rounded-2xl bg-navy-950/80 border border-slate-800/90 text-xs">
+            <div class="flex items-center gap-3">
+              <span class="px-2.5 py-1 rounded-lg font-display font-bold ${h.pos === '1st' ? 'bg-amber-400/20 text-amber-300' : 'bg-slate-800 text-slate-300'}">${h.pos}</span>
+              <div>
+                <p class="font-bold text-white">${h.car}</p>
+                <p class="text-[11px] text-slate-400">${h.mode} • ${h.date}</p>
+              </div>
+            </div>
+            <div class="text-right font-mono">
+              <p class="font-bold text-cyan-300">${h.wpm} WPM</p>
+              <p class="text-[11px] text-emerald-400">${h.acc} Acc</p>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderRoomsPage() {
+      renderLobby();
+      const publicList = document.getElementById('public-rooms-list');
+      if (!publicList) return;
+
+      publicList.innerHTML = STATE.rooms.map(room => `
+        <div class="p-4 rounded-2xl bg-navy-950/85 border border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h4 class="font-bold text-sm text-white">${room.name}</h4>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-800 text-cyan-300">${room.code}</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">Host: ${room.host} • ${room.diff} • ${room.players}/${room.max} Players</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-mono px-2.5 py-1 rounded-full ${room.status === 'Waiting' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">${room.status}</span>
+            <button onclick="enterSpecificRoom('${room.code}')" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">
+              Join
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLobby() {
+      const lobby = STATE.activeLobby;
+      document.getElementById('lobby-room-name').textContent = lobby.name;
+      document.getElementById('lobby-room-code').textContent = lobby.code;
+      document.getElementById('lobby-settings-badge').textContent = `${lobby.diff} • ${lobby.privacy} • 5 Lanes`;
+
+      const grid = document.getElementById('lobby-slots-grid');
+      if (!grid) return;
+
+      grid.innerHTML = lobby.slots.map((slot, idx) => {
+        if (!slot) {
+          return `
+            <div class="p-4 rounded-2xl bg-navy-950/50 border border-dashed border-slate-800 flex flex-col items-center justify-center text-center min-h-[132px]">
+              <span class="text-xs font-mono text-slate-500">LANE ${idx + 1}</span>
+              <p class="text-sm font-semibold text-slate-500 mt-1">Empty Slot</p>
+              <button onclick="inviteFriendToLobby()" class="mt-2 text-[11px] text-cyan-400 hover:underline">+ Add Racer</button>
+            </div>
+          `;
+        }
+        return `
+          <div class="p-4 rounded-2xl bg-navy-950/90 border ${slot.ready ? 'border-emerald-500/40' : 'border-amber-500/40'} flex flex-col justify-between min-h-[132px]">
+            <div>
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="text-slate-400">LANE ${idx + 1}</span>
+                <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">${slot.role}</span>
+              </div>
+              <p class="font-bold text-sm text-white truncate mt-1.5">${slot.username}</p>
+              <p class="text-xs text-cyan-300 font-mono truncate">${slot.car}</p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono">
+              <span class="${slot.ready ? 'text-emerald-400 font-bold' : 'text-amber-400'}">
+                <i class="fa-solid ${slot.ready ? 'fa-circle-check' : 'fa-clock'} mr-1"></i>${slot.ready ? 'Ready' : 'Waiting'}
+              </span>
+              ${!slot.isUser ? `<button onclick="removeLobbyPlayer(${idx})" class="text-slate-500 hover:text-rose-400" title="Remove"><i class="fa-solid fa-xmark"></i></button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openCreateRoomModal() {
+      document.getElementById('create-room-modal').classList.remove('hidden');
+    }
+
+    function closeCreateRoomModal() {
+      document.getElementById('create-room-modal').classList.add('hidden');
+    }
+
+    function confirmCreateRoom() {
+      const name = document.getElementById('new-room-name').value.trim() || 'Neon Velocity Cup';
+      const diff = document.getElementById('new-room-diff').value;
+      const privacy = document.getElementById('new-room-privacy').value;
+      const code = `TR-${Math.floor(10000 + Math.random() * 90000)}`;
+
+      const newRoom = {
+        code,
+        name,
+        host: STATE.username,
+        players: 1,
+        max: 5,
+        status: 'Waiting',
+        diff,
+        joined: true
+      };
+
+      STATE.rooms.unshift(newRoom);
+      STATE.activeLobby = {
+        code,
+        name,
+        diff: newRoom.diff,
+        privacy,
+        slots: [
+          { username: STATE.username, role: 'Host', car: CAR_METADATA[STATE.equippedCar].name, ready: true, isUser: true },
+          null, null, null, null
+        ]
+      };
+
+      closeCreateRoomModal();
+      renderRoomsPage();
+      refreshDashboardUI();
+      showToast(`Created room ${code}! Share code with friends.`, 'success');
+    }
+
+    function joinRoomByCode() {
+      const raw = document.getElementById('join-code-input').value.trim().toUpperCase();
+      const errEl = document.getElementById('join-error-msg');
+      errEl.classList.add('hidden');
+
+      if (!raw) {
+        errEl.textContent = 'Error: Please enter a valid room code (e.g. TR-40192).';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      const room = STATE.rooms.find(r => r.code === raw);
+      if (!room) {
+        errEl.textContent = `Error: Room "${raw}" does not exist or has been closed.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (room.players >= room.max) {
+        errEl.textContent = `Error: Room "${raw}" is full (5/5 players).`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (room.status === 'Racing') {
+        errEl.textContent = `Error: Race in room "${raw}" has already started.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      enterSpecificRoom(raw);
+    }
+
+    function enterSpecificRoom(code) {
+      const room = STATE.rooms.find(r => r.code === code);
+      if (!room) return;
+      if (room.status === 'Racing' || room.players >= room.max) {
+        showToast(`Cannot join ${code}: Room is ${room.status === 'Racing' ? 'already racing' : 'full'}.`, 'error');
+        return;
+      }
+
+      room.joined = true;
+      STATE.activeLobby = {
+        code: room.code,
+        name: room.name,
+        diff: room.diff,
+        privacy: 'Public',
+        slots: [
+          { username: room.host, role: 'Host', car: 'Formula Racer', ready: true, isUser: false },
+          { username: STATE.username, role: 'Player', car: CAR_METADATA[STATE.equippedCar].name, ready: true, isUser: true },
+          { username: 'CyberDrifter', role: 'Player', car: 'Rally Hatch', ready: true, isUser: false },
+          null,
+          null
+        ]
+      };
+      renderRoomsPage();
+      showToast(`Joined lobby ${room.name} (${room.code})`, 'success');
+    }
+
+    function copyRoomCode() {
+      const code = STATE.activeLobby.code;
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(`Copied room code ${code} to clipboard!`, 'success');
+    }
+
+    function inviteFriendToLobby() {
+      const emptyIdx = STATE.activeLobby.slots.findIndex(s => s === null);
+      if (emptyIdx === -1) {
+        showToast('Lobby is already at full 5/5 capacity!', 'info');
+        return;
+      }
+      const names = ['NeonValkyrie', 'KeystrokeKing', 'DriftMatrix', 'PulseRider'];
+      const cars = ['Sport Coupe', 'Rally Hatch', 'Formula Racer'];
+      STATE.activeLobby.slots[emptyIdx] = {
+        username: names[emptyIdx % names.length],
+        role: 'Player',
+        car: cars[emptyIdx % cars.length],
+        ready: true,
+        isUser: false
+      };
+      renderLobby();
+      showToast(`${STATE.activeLobby.slots[emptyIdx].username} joined Lane ${emptyIdx + 1}!`, 'success');
+    }
+
+    function removeLobbyPlayer(idx) {
+      STATE.activeLobby.slots[idx] = null;
+      renderLobby();
+    }
+
+    function toggleLobbyReady() {
+      const userSlot = STATE.activeLobby.slots.find(s => s && s.isUser);
+      if (!userSlot) return;
+      userSlot.ready = !userSlot.ready;
+      const btn = document.getElementById('lobby-ready-btn');
+      btn.textContent = userSlot.ready ? 'Ready' : 'Not Ready';
+      btn.className = userSlot.ready
+        ? 'px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-xs transition'
+        : 'px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-display font-bold text-xs transition';
+      renderLobby();
+    }
+
+    function startLobbyRace() {
+      const unready = STATE.activeLobby.slots.some(s => s && !s.ready);
+      if (unready) {
+        showToast('Waiting for all players in the lobby to be Ready!', 'error');
+        return;
+      }
+      quickPlayRace('multiplayer');
+    }
+
+    // Leaderboard Data & Rendering
+    const LEADERBOARD_DATA = [
+      { name: 'TurboSyntax', car: 'Formula Racer', wpm: 146, wins: 312, acc: 99.2, races: 610 },
+      { name: 'VelocityVixen', car: 'Sport Coupe', wpm: 134, wins: 248, acc: 98.7, races: 520 },
+      { name: 'NitroRacer_01', car: 'Formula Racer', wpm: 128, wins: 64, acc: 97.4, races: 148, isUser: true },
+      { name: 'ByteDrifter', car: 'Rally Hatch', wpm: 119, wins: 142, acc: 98.9, races: 430 },
+      { name: 'ApexCipher', car: 'Sport Coupe', wpm: 112, wins: 95, acc: 96.5, races: 310 }
+    ];
+
+    function setLeaderboardTab(metric) {
+      document.querySelectorAll('.lb-tab').forEach(btn => {
+        const active = btn.dataset.lbtab === metric;
+        btn.className = active
+          ? 'lb-tab px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs'
+          : 'lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs';
+      });
+      renderLeaderboard(metric);
+    }
+
+    function renderLeaderboard(sortBy = 'wpm') {
+      const tbody = document.getElementById('leaderboard-tbody');
+      if (!tbody) return;
+
+      const sorted = [...LEADERBOARD_DATA].sort((a, b) => b[sortBy] - a[sortBy]);
+      tbody.innerHTML = sorted.map((row, idx) => `
+        <tr class="${row.isUser ? 'bg-cyan-500/10' : 'hover:bg-slate-800/40'} transition">
+          <td class="py-4 px-5 font-display font-black ${idx === 0 ? 'text-amber-400' : 'text-slate-300'}">#${idx + 1}</td>
+          <td class="py-4 px-5 font-bold text-white">${row.name} ${row.isUser ? '<span class="ml-1.5 text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">YOU</span>' : ''}</td>
+          <td class="py-4 px-5 font-mono text-xs text-slate-300">${row.car}</td>
+          <td class="py-4 px-5 font-mono font-bold text-cyan-300">${row.wpm} WPM</td>
+          <td class="py-4 px-5 font-mono text-amber-300">${row.wins}</td>
+          <td class="py-4 px-5 font-mono text-emerald-400">${row.acc}%</td>
+          <td class="py-4 px-5 font-mono text-slate-400">${row.races}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderFriends() {
+      const friends = [
+        { name: 'VelocityVixen', status: 'Online • In Lobby', wpm: '134 WPM', car: 'Sport Coupe', online: true },
+        { name: 'ByteDrifter', status: 'Online • Garage', wpm: '119 WPM', car: 'Rally Hatch', online: true },
+        { name: 'TurboSyntax', status: 'In Race (Lane 1)', wpm: '146 WPM', car: 'Formula Racer', online: true },
+        { name: 'DriftMatrix', status: 'Offline • 2h ago', wpm: '98 WPM', car: 'Sport Coupe', online: false }
+      ];
+      const grid = document.getElementById('friends-grid');
+      if (!grid) return;
+
+      grid.innerHTML = friends.map(f => `
+        <div class="glass-card rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center font-display font-bold text-cyan-300 border border-slate-700">
+              ${f.name.slice(0, 2).toUpperCase()}
+            </div>
+            <div>
+              <p class="font-bold text-sm text-white">${f.name}</p>
+              <p class="text-xs ${f.online ? 'text-emerald-400' : 'text-slate-500'}">${f.status}</p>
+              <p class="text-[11px] font-mono text-slate-400 mt-0.5">${f.car} • Peak ${f.wpm}</p>
+            </div>
+          </div>
+          <button onclick="inviteFriendToLobby(); navigate('rooms');" class="px-3.5 py-2 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 text-xs font-bold transition">
+            Invite
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function saveProfileSettings() {
+      const val = document.getElementById('settings-username-input').value.trim();
+      if (!val) {
+        showToast('Username cannot be empty.', 'error');
+        return;
+      }
+      STATE.username = val;
+      document.getElementById('sidebar-username').textContent = val;
+      document.getElementById('dash-username').textContent = val;
+      if (STATE.activeLobby.slots[0]) STATE.activeLobby.slots[0].username = val;
+      showToast(`Driver callsign updated to ${val}`, 'success');
+    }
+
+    // =========================================================================
+    // 9. MAIN ANIMATION LOOP (WINDOW ONLOAD)
+    // =========================================================================
+    let lastFrameTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+
+      // 1. Update Garage 3D Scene
+      if (STATE.currentView === 'garage' && garageRenderer && garageScene && garageCamera) {
+        if (STATE.garageSpin && garageTurntable) {
+          garageTurntable.rotation.y += dt * 0.55;
+        }
+        if (garageCarGroup && garageCarGroup.userData.wheels && STATE.garageWheelSpeed > 0) {
+          garageCarGroup.userData.wheels.forEach(w => {
+            w.rotation.x += dt * STATE.garageWheelSpeed;
+          });
+        }
+        if (garageControls) garageControls.update();
+        garageRenderer.render(garageScene, garageCamera);
+      }
+
+      // 2. Update 5-Lane 3D Race Track Scene
+      if (STATE.currentView === 'race' && raceRenderer && raceScene && raceCamera) {
+        const totalChars = STATE.race.text.length || 100;
+
+        STATE.race.racers.forEach(r => {
+          if (false) {
+            const wave = Math.sin(now * 0.002 + r.lane * 1.7) * 8;
+            const effectiveWpm = Math.max(35, r.baseWpm + wave);
+            const charsPerSec = (effectiveWpm * 5) / 60;
+            const deltaPct = ((charsPerSec * dt) / totalChars) * 100;
+            r.progress = Math.min(100, r.progress + deltaPct);
+            r.wpm = effectiveWpm;
+          }
+
+          const targetZ = (r.progress / 100) * TRACK_LENGTH;
+          const prevZ = r.currentZ;
+          r.currentZ += (targetZ - r.currentZ) * Math.min(1, dt * 8.5);
+          const velocity = Math.max(0, (r.currentZ - prevZ) / Math.max(dt, 0.001));
+
+          if (r.mesh) {
+            r.mesh.position.z = r.currentZ;
+            r.mesh.position.y = Math.abs(Math.sin(now * 0.025 + r.lane)) * (velocity > 0.2 ? 0.02 : 0.004);
+            if (r.mesh.userData.wheels) {
+              r.mesh.userData.wheels.forEach(w => {
+                w.rotation.x += velocity * dt * 3.5;
+              });
+            }
+          }
+        });
+
+        if (STATE.race.active) {
+          updateRaceTelemetryUI();
+        }
+
+        const playerRacer = STATE.race.racers.find(r => r.isPlayer);
+        const focusZ = playerRacer ? playerRacer.currentZ : 0;
+
+        const x = playerRacer ? LANE_X[playerRacer.lane] : 0;
+        // [camera x, y, z offset, look x, y, z offset]
+        const v = {
+          chase: [0, 5.6, -10.5, 0, 1.1, 14],
+          aerial: [13.5, 13.5, -6, 0, 0.5, 12],
+          driver: [x, 1.7, 0.9, x, 1.2, 20],
+          side: [11.5, 3, 1, 0, 0.8, 1],
+          top: [0, 30, -4, 0, 0, 7],
+          front: [x * 0.5, 3.2, 12, x * 0.5, 0.8, -3]
+        }[raceCameraMode];
+        if (playerRacer && playerRacer.mesh) playerRacer.mesh.visible = raceCameraMode !== 'driver';
+        const k = Math.min(1, dt * 7);
+        raceCamera.position.x += (v[0] - raceCamera.position.x) * k;
+        raceCamera.position.y += (v[1] - raceCamera.position.y) * k;
+        raceCamera.position.z = focusZ + v[2];
+        raceCamera.lookAt(v[3], v[4], focusZ + v[5]);
+
+        raceRenderer.render(raceScene, raceCamera);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      resizeGarageRenderer();
+      resizeRaceRenderer();
+    });
+
+    window.onload = function () {
+      initGarage3D();
+      initRace3D();
+      refreshDashboardUI();
+      renderLobby();
+      renderLeaderboard();
+      renderFriends();
+      navigate('garage');
+      requestAnimationFrame(animate);
+    };
+  </script>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/client-integration/socketClient.js"></script>
+</body>
+</html>
