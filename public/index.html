@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TYPE RACER — 3D Multiplayer Typing Racing Game</title>
+  <title>TYPE RACER — Offline 3D Typing Racing Game</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#070b14" />
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -236,7 +238,7 @@
         <span id="sound-status" class="font-mono text-emerald-400 font-bold">ON</span>
       </button>
       <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 px-1">
-        <span><span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5"></span>WS: Connected</span>
+        <span id="connection-status"><span class="inline-block w-2 h-2 rounded-full bg-cyan-400 mr-1.5"></span>OFFLINE READY</span>
         <span>5-Lane Sync</span>
       </div>
     </div>
@@ -1398,35 +1400,12 @@
       garageWheelSpeed: 4.5,
       garageWireframe: false,
       soundEnabled: true,
-      stats: {
-        racesPlayed: 148,
-        victories: 64,
-        avgWpm: 94,
-        bestWpm: 128
-      },
-      history: [
-        { pos: '1st', wpm: 112, acc: '98.4%', car: 'Formula Racer', mode: 'Multiplayer', date: '12 mins ago' },
-        { pos: '2nd', wpm: 96, acc: '96.1%', car: 'Sport Coupe', mode: 'Multiplayer', date: '1 hour ago' },
-        { pos: '1st', wpm: 104, acc: '99.0%', car: 'Rally Hatch', mode: 'Practice', date: 'Yesterday' }
-      ],
-      rooms: [
-        { code: 'TR-82941', name: 'Midnight Neon Grand Prix', host: 'NitroRacer_01', players: 3, max: 5, status: 'Waiting', diff: 'Medium', joined: true },
-        { code: 'TR-40192', name: 'Cyber Circuit Sprint', host: 'VelocityVixen', players: 4, max: 5, status: 'Waiting', diff: 'Hard', joined: false },
-        { code: 'TR-19384', name: 'Rookie Warmup Cup', host: 'ByteDrifter', players: 2, max: 5, status: 'Waiting', diff: 'Easy', joined: false },
-        { code: 'TR-77510', name: 'Apex Legends 120+ WPM', host: 'TurboSyntax', players: 5, max: 5, status: 'Racing', diff: 'Hard', joined: false }
-      ],
+      stats: { racesPlayed: 0, victories: 0, avgWpm: 0, bestWpm: 0 },
+      history: [],
+      rooms: [],
       activeLobby: {
-        code: 'TR-82941',
-        name: 'Midnight Neon Grand Prix',
-        diff: 'Medium',
-        privacy: 'Public',
-        slots: [
-          { username: 'NitroRacer_01', role: 'Host', car: 'Formula Racer', ready: true, isUser: true },
-          { username: 'VelocityVixen', role: 'Player', car: 'Sport Coupe', ready: true, isUser: false },
-          { username: 'ByteDrifter', role: 'Player', car: 'Rally Hatch', ready: false, isUser: false },
-          null,
-          null
-        ]
+        code: 'LOCAL-0001', name: 'Offline Practice', diff: 'Medium', privacy: 'Local',
+        slots: [{ username: 'NitroRacer_01', role: 'Driver', car: 'Formula Racer', ready: true, isUser: true }, null, null, null, null]
       },
       race: {
         active: false,
@@ -2609,13 +2588,14 @@
         const totalChars = STATE.race.text.length || 100;
 
         STATE.race.racers.forEach(r => {
-          if (false) {
-            const wave = Math.sin(now * 0.002 + r.lane * 1.7) * 8;
+          if (!r.isPlayer && !r.finishedTime && STATE.race.active) {
+            const wave = Math.sin(now * 0.002 + r.lane * 1.7) * 5;
             const effectiveWpm = Math.max(35, r.baseWpm + wave);
             const charsPerSec = (effectiveWpm * 5) / 60;
             const deltaPct = ((charsPerSec * dt) / totalChars) * 100;
             r.progress = Math.min(100, r.progress + deltaPct);
-            r.wpm = effectiveWpm;
+            r.wpm = Math.round(effectiveWpm);
+            if (r.progress >= 100) r.finishedTime = ((now - STATE.race.startTime) / 1000).toFixed(2);
           }
 
           const targetZ = (r.progress / 100) * TRACK_LENGTH;
@@ -2678,7 +2658,6 @@
       requestAnimationFrame(animate);
     };
   </script>
-<script src="/socket.io/socket.io.js"></script>
-<script src="/client-integration/socketClient.js"></script>
+<script src="/offline.js"></script>
 </body>
 </html>
