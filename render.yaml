@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: typeracer-backend-ar7aditya720
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_ORIGIN
+        value: https://typeracer-liard-mu.vercel.app,https://typeracer-ar7aditya720-oss-projects.vercel.app
