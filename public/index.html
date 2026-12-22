@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>TYPE RACER — 3D Multiplayer Typing Racing Game</title>
 
   <!-- Tailwind CSS -->
@@ -236,7 +236,7 @@
         <span id="sound-status" class="font-mono text-emerald-400 font-bold">ON</span>
       </button>
       <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 px-1">
-        <span><span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5"></span>WS: Connected</span>
+        <span><span id="server-status-dot" class="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5"></span><span id="server-status-text">Connecting…</span></span>
         <span>5-Lane Sync</span>
       </div>
     </div>
@@ -2678,7 +2678,8 @@
       requestAnimationFrame(animate);
     };
   </script>
-<script src="/socket.io/socket.io.js"></script>
-<script src="/client-integration/socketClient.js"></script>
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
+<script src="/config.js"></script>
+<script src="/socketClient.js"></script>
 </body>
 </html>
