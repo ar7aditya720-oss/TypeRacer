@@ -34,6 +34,10 @@
   window.removeLobbyPlayer = () => {};
   window.inviteFriendToLobby = () => showToast('Invites are unavailable offline. You can race five local AI lanes.', 'info');
   window.copyRoomCode = () => showToast('Room codes are only used in online multiplayer.', 'info');
+  window.renderFriends = () => {
+    const grid = $('friends-grid');
+    if (grid) grid.innerHTML = '<div class="glass-card rounded-2xl p-6 text-sm text-slate-300"><p class="font-bold text-white mb-2">Friends are unavailable in offline mode.</p><p>Solo practice and local race history work without a server. Online friends and invites need multiplayer hosting.</p></div>';
+  };
   window.renderLeaderboard = (sortBy = 'wpm') => {
     const rows = STATE.history.map(h => ({ name: STATE.username, car: h.car, wpm: h.wpm, wins: h.pos === '1st' ? 1 : 0, acc: parseFloat(h.acc) || 0, races: 1 }));
     rows.sort((a,b) => (b[sortBy] || 0) - (a[sortBy] || 0));
