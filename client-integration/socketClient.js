@@ -1,6 +1,17 @@
 // Drop-in Socket.IO layer: replaces the prototype's mock rooms, AI race and leaderboard.
 (() => {
-  const socket = io();
+  const backendOrigin = String(window.TYPE_RACER_SERVER_URL || '').trim().replace(/\/+$/, '');
+  const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const backendUrl = backendOrigin || (isLocalHost ? location.origin : '');
+  const backendAvailable = Boolean(backendUrl);
+  const socket = backendAvailable ? io(backendUrl, {
+    transports: ['websocket', 'polling'],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 10000,
+    timeout: 15000
+  }) : { connected: false, on() {}, emit() {}, disconnect() {} };
   const $ = id => document.getElementById(id);
   let room = null, me = null, sendLoop = null;
   const host = () => room && room.hostId === me;
@@ -8,7 +19,12 @@
   const send = (event, data = {}) => socket.emit(event, { roomCode: room?.roomCode, ...data });
   const car = () => ({ carModel: STATE.equippedCar, paintColor: STATE.customPaint });
   const ordinal = n => n + (['st', 'nd', 'rd'][n - 1] || 'th');
-  const getJSON = url => fetch(url).then(r => r.json());
+  const getJSON = async url => {
+    if (!backendAvailable) throw new Error('The multiplayer server URL is not configured yet.');
+    const response = await fetch(`${backendUrl}${url}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Server request failed (${response.status}).`);
+    return response.json();
+  };
   const btn = 'px-3 py-2 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold';
 
   STATE.username = sessionStorage.getItem('tr-name') || 'Racer_' + Math.floor(100 + Math.random() * 900);
@@ -179,6 +195,17 @@
   const emitProgress = () => send('race:progress_update', { typedText: STATE.race.typed, totalKeystrokes: STATE.race.totalKeystrokes });
   window.completePlayerRace = () => { $('race-typing-input').disabled = true; emitProgress(); };
 
+  socket.on('connect', () => {
+    window.__trBackendWarningShown = false;
+    showToast('Connected to the race server', 'success');
+    refreshLists();
+  });
+  socket.on('connect_error', () => {
+    if (!window.__trBackendWarningShown) {
+      window.__trBackendWarningShown = true;
+      showToast('Could not reach the multiplayer server. Check the server deployment and connection.', 'error');
+    }
+  });
   socket.on('room:joined', d => { me = d.you; room = d.roomState; renderLobby(); });
   socket.on('room:updated', d => {
     const was = room?.status; room = d.roomState;
@@ -240,18 +267,40 @@
   });
 
   async function refreshLists() {
-    const [list, profile] = await Promise.all([getJSON('/api/rooms/public'), getJSON('/api/profile/' + encodeURIComponent(STATE.username))]);
+    let list, profile;
+    try {
+      [list, profile] = await Promise.all([
+        getJSON('/api/rooms/public'),
+        getJSON('/api/profile/' + encodeURIComponent(STATE.username))
+      ]);
+    } catch (error) {
+      STATE.rooms = [];
+      STATE.history = [];
+      STATE.stats = { racesPlayed: 0, victories: 0, avgWpm: 0, bestWpm: 0 };
+      renderRoomsPage();
+      $('nav-room-count').textContent = '0';
+      if (!window.__trBackendWarningShown) {
+        window.__trBackendWarningShown = true;
+        showToast(error.message + ' Multiplayer and saved stats will work after the backend is deployed.', 'info');
+      }
+      return;
+    }
     STATE.rooms = list.map(r => ({ code: r.roomCode, name: r.roomName, host: r.host, players: r.players, max: 5, diff: r.difficulty,
       status: r.status === 'LOBBY' ? 'Waiting' : 'Racing', joined: r.roomCode === room?.roomCode }));
     const s = profile.stats;
     STATE.stats = { racesPlayed: s?.races || 0, victories: s?.wins || 0, avgWpm: s?.avgWpm || 0, bestWpm: s?.bestWpm || 0 };
-    STATE.history = profile.history.map(h => ({ pos: ordinal(h.rank), wpm: h.wpm, acc: h.accuracy + '%', car: CAR_METADATA[h.car].name,
+    STATE.history = (profile.history || []).map(h => ({ pos: ordinal(h.rank), wpm: h.wpm, acc: h.accuracy + '%', car: CAR_METADATA[h.car]?.name || 'Racer',
       mode: h.solo ? 'Practice' : 'Multiplayer', date: new Date(h.at).toLocaleDateString() }));
     refreshDashboardUI(); renderRoomsPage(); $('nav-room-count').textContent = STATE.rooms.length;
   }
   window.renderLeaderboard = async (sort = 'wpm') => {
-    const rows = await getJSON('/api/leaderboard?sort=' + sort);
-    $('leaderboard-tbody').innerHTML = rows.map((r, i) => `<tr>${['#' + (i + 1), r.username, CAR_METADATA[r.car].name, r.bestWpm + ' WPM', r.wins, r.bestAccuracy + '%', r.races]
+    let rows = [];
+    try { rows = await getJSON('/api/leaderboard?sort=' + encodeURIComponent(sort)); }
+    catch (error) {
+      $('leaderboard-tbody').innerHTML = '<tr><td class="py-6 px-5" colspan="7">Leaderboard is unavailable until the game server is online.</td></tr>';
+      return;
+    }
+    $('leaderboard-tbody').innerHTML = rows.map((r, i) => `<tr>${['#' + (i + 1), r.username, CAR_METADATA[r.car]?.name || 'Racer', r.bestWpm + ' WPM', r.wins, r.bestAccuracy + '%', r.races]
       .map(v => `<td class="py-4 px-5">${v}</td>`).join('')}</tr>`).join('') || '<tr><td class="py-6 px-5" colspan="7">No races yet. Finish one to appear here.</td></tr>';
   };
   const saveProfile = window.saveProfileSettings;
@@ -261,6 +310,10 @@
   };
 
   window.addEventListener('load', () => {
+    if (!backendAvailable && !window.__trBackendWarningShown) {
+      window.__trBackendWarningShown = true;
+      showToast('Multiplayer server URL is not configured. See the deployment section in README.', 'info');
+    }
     $('sidebar-username').textContent = $('dash-username').textContent = $('settings-username-input').value = STATE.username;
     refreshLists(); renderLeaderboard(); setInterval(refreshLists, 5000);
     const invite = new URLSearchParams(location.search).get('room');
