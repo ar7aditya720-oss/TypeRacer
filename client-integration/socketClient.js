@@ -55,7 +55,7 @@
   const fit = () => {
     document.documentElement.style.setProperty('--vvh', (window.visualViewport?.height || innerHeight) + 'px');
     resizeRaceRenderer();
-    if (document.body.classList.contains('tr-typing')) $('race-canvas-container').scrollIntoView({ block: 'start' });
+
   };
   typing.addEventListener('focus', () => { document.body.classList.add('tr-typing'); setTimeout(fit, 300); });
   typing.addEventListener('blur', () => { document.body.classList.remove('tr-typing'); setTimeout(fit, 100); });
@@ -171,11 +171,45 @@
     });
   }
 
-  // Only render the text around the cursor, so 1000-word races stay smooth.
+  // Keep the entire passage in the DOM. Scroll only the passage, not the page.
+  let renderedText = null, passageParts = [], lastTyped = -1;
   window.renderTypingText = () => {
-    const { text, typed } = STATE.race, n = typed.length;
-    const from = Math.max(0, text.lastIndexOf(' ', n - (innerWidth < 640 ? 25 : 80)) + 1);
-    $('race-text-display').innerHTML = `<span class="text-emerald-400">${escapeHtml(text.slice(from, n))}</span><span class="typing-current text-white font-bold">${escapeHtml(text[n] || '')}</span><span class="text-slate-400">${escapeHtml(text.slice(n + 1, n + (innerWidth < 640 ? 120 : 260)))}</span>`;
+    const display = $('race-text-display');
+    const { text, typed } = STATE.race;
+    const n = typed.length;
+    if (renderedText !== text || !display.querySelector('[data-passage]')) {
+      renderedText = text; lastTyped = -1;
+      const passage = document.createElement('span');
+      passage.dataset.passage = 'true';
+      passageParts = [];
+      // Group by word so line wrapping never splits every character.
+      for (const token of text.match(/\\s+|\\S+/g) || []) {
+        const word = document.createElement('span');
+        for (const ch of token) {
+          const letter = document.createElement('span');
+          letter.textContent = ch;
+          word.appendChild(letter); passageParts.push(letter);
+        }
+        passage.appendChild(word);
+      }
+      display.replaceChildren(passage);
+      display.scrollTop = 0;
+    }
+    const start = Math.max(0, Math.min(lastTyped < 0 ? 0 : lastTyped, n));
+    const end = Math.min(passageParts.length - 1, Math.max(lastTyped, n));
+    for (let i = start; i <= end; i++) {
+      const el = passageParts[i];
+      el.className = i < n ? 'text-emerald-400' : i === n ? 'typing-current text-white font-bold' : 'text-slate-400';
+    }
+    // Initialize the untyped text color once per passage.
+    if (lastTyped < 0) display.querySelector('[data-passage]')?.classList.add('text-slate-400');
+    lastTyped = n;
+    const current = passageParts[n];
+    if (current) {
+      const a = current.getBoundingClientRect(), b = display.getBoundingClientRect();
+      if (a.bottom > b.bottom - 10) display.scrollTop += a.bottom - b.bottom + 18;
+      else if (a.top < b.top + 8) display.scrollTop -= b.top - a.top + 12;
+    }
   };
 
   window.updateRaceTelemetryUI = () => {
@@ -293,16 +327,6 @@
       mode: h.solo ? 'Practice' : 'Multiplayer', date: new Date(h.at).toLocaleDateString() }));
     refreshDashboardUI(); renderRoomsPage(); $('nav-room-count').textContent = STATE.rooms.length;
   }
-  window.renderLeaderboard = async (sort = 'wpm') => {
-    let rows = [];
-    try { rows = await getJSON('/api/leaderboard?sort=' + encodeURIComponent(sort)); }
-    catch (error) {
-      $('leaderboard-tbody').innerHTML = '<tr><td class="py-6 px-5" colspan="7">Leaderboard is unavailable until the game server is online.</td></tr>';
-      return;
-    }
-    $('leaderboard-tbody').innerHTML = rows.map((r, i) => `<tr>${['#' + (i + 1), r.username, CAR_METADATA[r.car]?.name || 'Racer', r.bestWpm + ' WPM', r.wins, r.bestAccuracy + '%', r.races]
-      .map(v => `<td class="py-4 px-5">${v}</td>`).join('')}</tr>`).join('') || '<tr><td class="py-6 px-5" colspan="7">No races yet. Finish one to appear here.</td></tr>';
-  };
   const saveProfile = window.saveProfileSettings;
   window.saveProfileSettings = () => {
     $('settings-username-input').value = $('settings-username-input').value.replace(/[^\w \-]/g, '').trim();
@@ -315,7 +339,7 @@
       showToast('Multiplayer server URL is not configured. See the deployment section in README.', 'info');
     }
     $('sidebar-username').textContent = $('dash-username').textContent = $('settings-username-input').value = STATE.username;
-    refreshLists(); renderLeaderboard(); setInterval(refreshLists, 5000);
+    refreshLists(); setInterval(refreshLists, 5000);
     const invite = new URLSearchParams(location.search).get('room');
     if (invite) enterSpecificRoom(invite);
   });
