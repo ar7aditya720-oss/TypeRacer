@@ -183,7 +183,7 @@
       passage.dataset.passage = 'true';
       passageParts = [];
       // Group by word so line wrapping never splits every character.
-      for (const token of text.match(/\\s+|\\S+/g) || []) {
+      for (const token of text.match(/\s+|\S+/g) || []) {
         const word = document.createElement('span');
         for (const ch of token) {
           const letter = document.createElement('span');
