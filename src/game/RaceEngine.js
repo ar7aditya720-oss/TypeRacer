@@ -11,8 +11,9 @@ class RaceEngine {
     if (room.status !== 'LOBBY') throw fail('BAD_STATE', 'The race is already running.');
     if (solo) {
       if (room.players.length > 1) throw fail('NOT_SOLO', 'Practice Solo needs you to be alone in the room.');
-      GHOSTS.forEach(([username, carModel, paintColor, pace], i) =>
-        this.rooms.add(room, 'ghost-' + i, { username, carModel, paintColor }, { ghost: true, ready: true, pace }));
+      const speeds = { Easy: [25, 32, 38], Medium: [50, 60, 70], Hard: [85, 100, 115] }[room.difficulty] || [50, 60, 70];
+      GHOSTS.forEach(([username, carModel, paintColor], i) =>
+        this.rooms.add(room, 'ghost-' + i, { username, carModel, paintColor }, { ghost: true, ready: true, pace: speeds[i] }));
     } else if (room.players.length < C.MIN_PLAYERS) throw fail('NEED_PLAYERS', 'At least 2 players are needed.');
     if (room.players.some(p => !p.ready)) throw fail('NOT_READY', 'Everyone must be ready first.');
     room.status = 'STARTING';
