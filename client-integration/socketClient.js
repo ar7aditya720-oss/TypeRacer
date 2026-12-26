@@ -109,6 +109,11 @@
   };
   window.enterSpecificRoom = code => { socket.emit('room:join', { roomCode: code, username: STATE.username, ...car() }); navigate('rooms'); };
   window.joinRoomByCode = () => { $('join-error-msg').classList.add('hidden'); enterSpecificRoom($('join-code-input').value.trim().toUpperCase()); };
+  window.startBotRace = () => {
+    const difficulty = $('bot-level').value;
+    socket.emit('room:create', { username: STATE.username, ...car(), roomName: 'Bot Race', difficulty, isPublic: false });
+    socket.emit('host:start_race', { solo: true });
+  };
   window.quickPlayRace = mode => {
     if (mode === 'practice') {
       socket.emit('room:create', { username: STATE.username, ...car(), roomName: 'Practice', isPublic: false });
