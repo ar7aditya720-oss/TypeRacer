@@ -139,8 +139,28 @@
     body.tr-typing #race-canvas-container { height: calc(var(--vvh, 100vh) * 0.34); min-height: 130px; }
     body.tr-typing #typing-panel { padding: 10px; }
     body.tr-typing #typing-panel > div:first-child { display: none; }
-    body.tr-typing #race-text-display { max-height: calc(var(--vvh, 100vh) * 0.26); overflow: hidden; padding: 10px; }
     body.tr-typing #race-typing-input { padding: 10px 14px; }
+  }
+  /* Compact layout and readable, scrollable race text. */
+  main { padding: clamp(12px, 2vw, 24px) !important; }
+  .view-section { --tw-space-y-reverse: 0; }
+  #view-home > *, #view-rooms > *, #view-race > * { margin-top: 0 !important; margin-bottom: 12px; }
+  #view-home .glass-card, #view-rooms .glass-card { border-radius: 16px; }
+  #view-home .glass-card { padding: 16px; }
+  #view-home .grid { gap: 10px; }
+  #view-home button.group > div:first-child { width: 32px; height: 32px; margin-bottom: 8px; font-size: 16px; }
+  #view-home button.group h3 { font-size: 16px; }
+  #view-rooms { max-width: 980px; margin-inline: auto; }
+  #race-text-display { white-space: pre-wrap; overflow-wrap: break-word; overflow-y: auto; max-height: min(42vh, 360px); line-height: 1.65; user-select: text; }
+  #race-text-display .typing-current { background: rgba(34,211,238,.18); border-bottom: 2px solid #22d3ee; }
+  #typing-panel { padding: 14px; }
+  @media (max-width: 767px) {
+    #race-text-display { max-height: calc(var(--vvh, 100vh) * .38); font-size: 16px; padding: 12px; }
+    body.tr-typing #race-canvas-container { height: calc(var(--vvh, 100vh) * .22); min-height: 90px; }
+    body.tr-typing #view-race { padding-bottom: 0; }
+    #view-home .glass-card { padding: 12px; }
+    #lobby-slots-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #cam-bar { display: none; }
   }
 </style>
 </head>
@@ -207,20 +227,6 @@
         <button onclick="navigate('home')" data-nav="home" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
           <i class="fa-solid fa-house w-5 text-center"></i>
           <span>Dashboard</span>
-        </button>
-        <button onclick="navigate('rooms')" data-nav="rooms" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
-          <i class="fa-solid fa-users-rectangle w-5 text-center"></i>
-          <span>Rooms & Lobby</span>
-          <span class="ml-auto text-xs font-mono text-purple-400" id="nav-room-count">4</span>
-        </button>
-        <button onclick="navigate('leaderboard')" data-nav="leaderboard" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
-          <i class="fa-solid fa-trophy w-5 text-center"></i>
-          <span>Leaderboard</span>
-        </button>
-        <button onclick="navigate('friends')" data-nav="friends" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
-          <i class="fa-solid fa-user-group w-5 text-center"></i>
-          <span>Friends</span>
-          <span class="ml-auto text-xs font-mono text-emerald-400">3 Online</span>
         </button>
         <button onclick="navigate('profile')" data-nav="profile" class="nav-item w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all text-slate-300 hover:bg-slate-800/70 hover:text-white">
           <i class="fa-solid fa-id-card w-5 text-center"></i>
@@ -644,8 +650,8 @@
     <section id="view-rooms" class="view-section hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Multiplayer Rooms & Lobby</h2>
-          <p class="text-sm text-slate-400">Create a private room, join via code, or ready up in the 5-slot lobby</p>
+          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Race Room</h2>
+          <p class="text-sm text-slate-400">Share your room code with friends, then ready up to race.</p>
         </div>
         <button onclick="openCreateRoomModal()" class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-display font-bold text-sm shadow-lg hover:opacity-95 transition">
           <i class="fa-solid fa-plus mr-2"></i>Create New Room
@@ -674,7 +680,7 @@
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
             <div class="flex items-center gap-2.5 flex-wrap">
-              <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-mono font-bold">ACTIVE LOBBY</span>
+              <span class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-mono font-bold">RACE ROOM</span>
               <span class="text-xs font-mono text-slate-400" id="lobby-settings-badge">Medium • Public • 5 Lanes</span>
             </div>
             <h3 class="font-display font-extrabold text-xl text-white mt-1" id="lobby-room-name">Midnight Neon Grand Prix</h3>
@@ -688,9 +694,6 @@
                 <i class="fa-regular fa-copy"></i>
               </button>
             </div>
-            <button onclick="inviteFriendToLobby()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-purple-300 border border-purple-500/30 transition">
-              <i class="fa-solid fa-user-plus mr-1.5"></i>Invite Bot/Friend
-            </button>
             <button onclick="toggleLobbyReady()" id="lobby-ready-btn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold text-xs transition">
               Ready
             </button>
@@ -709,50 +712,6 @@
         <h3 class="font-display font-bold text-lg text-white">Available Public Rooms</h3>
         <div id="public-rooms-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
       </div>
-    </section>
-
-    <!-- ==================== VIEW 5: LEADERBOARD ==================== -->
-    <section id="view-leaderboard" class="view-section hidden space-y-6">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Global Leaderboard</h2>
-          <p class="text-sm text-slate-400">Top ranked typists across the Type Racer 3D circuit</p>
-        </div>
-        <div class="flex flex-wrap gap-2" id="leaderboard-tabs">
-          <button onclick="setLeaderboardTab('wpm')" data-lbtab="wpm" class="lb-tab px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs">Highest WPM</button>
-          <button onclick="setLeaderboardTab('wins')" data-lbtab="wins" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Most Victories</button>
-          <button onclick="setLeaderboardTab('acc')" data-lbtab="acc" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Best Accuracy</button>
-          <button onclick="setLeaderboardTab('races')" data-lbtab="races" class="lb-tab px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Races Completed</button>
-        </div>
-      </div>
-
-      <div class="glass-card rounded-3xl overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="border-b border-slate-800 text-[11px] font-mono uppercase text-slate-400 bg-navy-950/60">
-                <th class="py-4 px-5">Rank</th>
-                <th class="py-4 px-5">Racer</th>
-                <th class="py-4 px-5">Preferred Car</th>
-                <th class="py-4 px-5">Peak WPM</th>
-                <th class="py-4 px-5">Victories</th>
-                <th class="py-4 px-5">Accuracy</th>
-                <th class="py-4 px-5">Races</th>
-              </tr>
-            </thead>
-            <tbody id="leaderboard-tbody" class="divide-y divide-slate-800/70 text-sm"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== VIEW 6: FRIENDS ==================== -->
-    <section id="view-friends" class="view-section hidden space-y-6">
-      <div>
-        <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">Friends & Pit Crew</h2>
-        <p class="text-sm text-slate-400">Invite friends directly into your active multiplayer room</p>
-      </div>
-      <div id="friends-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
     <!-- ==================== VIEW 7: PROFILE & SETTINGS ==================== -->
@@ -2672,9 +2631,7 @@
       initRace3D();
       refreshDashboardUI();
       renderLobby();
-      renderLeaderboard();
-      renderFriends();
-      navigate('garage');
+      navigate('home');
       requestAnimationFrame(animate);
     };
   </script>
